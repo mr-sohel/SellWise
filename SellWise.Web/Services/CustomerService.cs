@@ -1,7 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using SellWise.Web.Data;
+using SellWise.Web.Data.Repositories;
 using SellWise.Web.Models;
 using SellWise.Web.ViewModels.Customer;
 
@@ -9,11 +9,11 @@ namespace SellWise.Web.Services;
 
 public class CustomerService : ICustomerService
 {
-    private readonly AppDbContext _db;
+    private readonly IUnitOfWork _uow;
 
-    public CustomerService(AppDbContext db)
+    public CustomerService(IUnitOfWork uow)
     {
-        _db = db;
+        _uow = uow;
     }
 
     public async Task<Customer> CreateCustomerAsync(Guid storeId, CustomerCreateViewModel model)
@@ -31,14 +31,14 @@ public class CustomerService : ICustomerService
             UpdatedAt = DateTime.UtcNow
         };
 
-        _db.Customers.Add(customer);
-        await _db.SaveChangesAsync();
+        _uow.Customers.Add(customer);
+        await _uow.SaveChangesAsync();
         return customer;
     }
 
     public async Task<bool> UpdateCustomerAsync(Guid storeId, Guid id, CustomerEditViewModel model)
     {
-        var customer = await _db.Customers.FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId);
+        var customer = await _uow.Customers.Query.FirstOrDefaultAsync(c => c.Id == id && c.StoreId == storeId);
         if (customer == null) return false;
 
         customer.Name = model.Name.Trim();
@@ -47,7 +47,7 @@ public class CustomerService : ICustomerService
         customer.Address = model.Address?.Trim();
         customer.UpdatedAt = DateTime.UtcNow;
 
-        await _db.SaveChangesAsync();
+        await _uow.SaveChangesAsync();
         return true;
     }
 }

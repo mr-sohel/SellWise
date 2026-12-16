@@ -1,5 +1,7 @@
+using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SellWise.Web.Application.Products;
 using SellWise.Web.Authorization;
 using SellWise.Web.Data;
 using SellWise.Web.Services;
@@ -11,10 +13,12 @@ public class ProductController : BaseController
 {
     private const int PageSize = 20;
     private readonly IProductService _productService;
+    private readonly IMediator _mediator;
 
-    public ProductController(AppDbContext db, IProductService productService) : base(db)
+    public ProductController(AppDbContext db, IProductService productService, IMediator mediator) : base(db)
     {
         _productService = productService;
+        _mediator = mediator;
     }
 
     public async Task<IActionResult> Index(string search, int page = 1)
@@ -118,7 +122,7 @@ public class ProductController : BaseController
     [HttpPost, OwnerOnly]
     public async Task<IActionResult> Restock(Guid productId, int quantity)
     {
-        var result = await _productService.RestockProductAsync(StoreId, productId, quantity);
+        var result = await _mediator.Send(new RestockProductCommand(StoreId, productId, quantity));
         if (!result.Success)
             return BadRequest(new { success = false, message = result.Message });
 

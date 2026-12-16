@@ -5,6 +5,7 @@ using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using SellWise.Web.Authorization;
 using SellWise.Web.Data;
+using SellWise.Web.Services;
 using SellWise.Web.ViewModels.Report;
 
 namespace SellWise.Web.Controllers;
@@ -15,20 +16,23 @@ public class ReportController : BaseController
     private static readonly int[] AllowedPeriods = { 7, 30, 90, 365 };
     private const int MaxRowsInPdf = 50;
 
-    public ReportController(AppDbContext db) : base(db)
+    private readonly ISalesReportService _salesReport;
+
+    public ReportController(AppDbContext db, ISalesReportService salesReport) : base(db)
     {
+        _salesReport = salesReport;
     }
 
     public async Task<IActionResult> Index()
     {
         var since = DateTime.UtcNow.AddDays(-30);
-        var sales = Db.Orders.Where(o => o.StoreId == StoreId && o.OrderDate >= since
-            && o.Status != "cancelled" && o.Status != "returned");
+        // Totals come from the ADO.NET report query; see SalesReportService.
+        var summary = await _salesReport.GetSummaryAsync(StoreId, since);
 
         return View(new ReportViewModel
         {
-            TotalOrders = await sales.CountAsync(),
-            TotalRevenue = await sales.SumAsync(o => o.Total)
+            TotalOrders = summary.TotalOrders,
+            TotalRevenue = summary.TotalRevenue
         });
     }
 
@@ -42,8 +46,9 @@ public class ReportController : BaseController
         var sales = Db.Orders.Where(o => o.StoreId == StoreId && o.OrderDate >= startDate
             && o.Status != "cancelled" && o.Status != "returned");
 
-        var totalOrders = await sales.CountAsync();
-        var totalRevenue = await sales.SumAsync(o => o.Total);
+        var summary = await _salesReport.GetSummaryAsync(StoreId, startDate);
+        var totalOrders = summary.TotalOrders;
+        var totalRevenue = summary.TotalRevenue;
         var orders = await sales
             .Include(o => o.Customer)
             .OrderByDescending(o => o.OrderDate)

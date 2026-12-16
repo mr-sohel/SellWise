@@ -1,9 +1,10 @@
+using MediatR;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SellWise.Web.Application.Orders;
 using SellWise.Web.Data;
 using SellWise.Web.Models;
-using SellWise.Web.Services;
 using SellWise.Web.ViewModels.Order;
 
 namespace SellWise.Web.Controllers;
@@ -11,12 +12,12 @@ namespace SellWise.Web.Controllers;
 public class OrderController : BaseController
 {
     private const int PageSize = 20;
-    private readonly IOrderService _orderService;
+    private readonly IMediator _mediator;
     private readonly UserManager<ApplicationUser> _userManager;
 
-    public OrderController(AppDbContext db, IOrderService orderService, UserManager<ApplicationUser> userManager) : base(db)
+    public OrderController(AppDbContext db, IMediator mediator, UserManager<ApplicationUser> userManager) : base(db)
     {
-        _orderService = orderService;
+        _mediator = mediator;
         _userManager = userManager;
     }
 
@@ -44,7 +45,7 @@ public class OrderController : BaseController
         if (!string.IsNullOrEmpty(status) && status != "all")
             query = query.Where(o => o.Status == status.ToLower());
 
-        var kpis = await _orderService.GetDashboardKpisAsync(StoreId);
+        var kpis = await _mediator.Send(new GetDashboardKpisQuery(StoreId));
         ViewBag.TodayRevenue = kpis.TodayRevenue;
         ViewBag.TodayOrdersCount = kpis.TodayOrdersCount;
         ViewBag.PendingOrdersCount = kpis.PendingOrdersCount;
@@ -96,7 +97,7 @@ public class OrderController : BaseController
     [HttpPost]
     public async Task<IActionResult> Cancel(Guid id)
     {
-        var error = await _orderService.ChangeOrderStatusAsync(id, StoreId, "cancelled");
+        var error = await _mediator.Send(new ChangeOrderStatusCommand(id, StoreId, "cancelled"));
         if (error != null) TempData["ErrorMessage"] = error;
         else TempData["SuccessMessage"] = "Order cancelled successfully.";
         return RedirectToAction(nameof(Index));
@@ -105,7 +106,7 @@ public class OrderController : BaseController
     [HttpPost]
     public async Task<IActionResult> ChangeStatus(Guid id, string status)
     {
-        var error = await _orderService.ChangeOrderStatusAsync(id, StoreId, status);
+        var error = await _mediator.Send(new ChangeOrderStatusCommand(id, StoreId, status));
         if (error != null) TempData["ErrorMessage"] = error;
         else TempData["SuccessMessage"] = $"Order status changed to {status}.";
         return RedirectToAction(nameof(Index));
@@ -128,7 +129,7 @@ public class OrderController : BaseController
             var user = await _userManager.GetUserAsync(User);
             var salespersonName = !string.IsNullOrWhiteSpace(user?.OwnerName) ? user.OwnerName : user?.UserName;
 
-            var error = await _orderService.CreateOrderAsync(StoreId, model, salespersonName);
+            var error = await _mediator.Send(new CreateOrderCommand(StoreId, model, salespersonName));
             if (error == null)
                 return RedirectToAction(nameof(Index));
 

@@ -5,7 +5,7 @@ using SellWise.Web.ViewModels.Dashboard;
 namespace SellWise.Web.Services;
 
 /// <summary>Builds the owner dashboard: sales KPIs, charts and product lists.</summary>
-public class AnalyticsService
+public class AnalyticsService : IAnalyticsService
 {
     private readonly AppDbContext _db;
 
