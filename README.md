@@ -10,8 +10,6 @@
 
 </div>
 
-![SellWise dashboard](docs/screenshots/dashboard.png)
-
 SellWise lets a shop ring up sales, keep stock accurate and see how the business is doing.
 One account can run several stores, and each store's data is kept separate.
 
@@ -20,18 +18,19 @@ One account can run several stores, and each store's data is kept separate.
 - **Point of sale.** Tap products to build an order, attach or create a customer, and choose walk-in or online.
   Every order has a printable invoice.
 - **Inventory.** Manage products, restock with one click, and get low-stock alerts from current stock levels.
+  Every stock change is written to an audit ledger, with a per-product stock-history and reconciliation view.
 - **Dashboard.** Revenue (with the change since the last period), orders, average order value, a revenue trend,
   sales by category, top products, and the products closest to running out.
 - **Customers.** Profiles with order count, total spent and last order date.
-- **Reports.** A downloadable PDF sales report.
+- **Reports.** A downloadable PDF sales report, plus a profit, margin and inventory-valuation
+  view with CSV export and a dead-stock list.
 - **Multiple stores.** An owner can run several stores and switch between them.
 - **Two roles.** Owners see everything. Staff can use the POS, orders and customers only.
 
 ## Screenshots
 
-| Point of sale | Products |
-|---|---|
-| ![New order screen](docs/screenshots/new-order.png) | ![Products screen](docs/screenshots/products.png) |
+Screenshots of the dashboard, POS and products will be added from the running app.
+The previous image links were removed because the files did not exist in the repository.
 
 ## Quick start
 
@@ -97,9 +96,9 @@ The decisions below are the ones I'd point to in a code review.
 
 - **Domain** — entities, the order state machine, stock limits and small factories. No packages,
   no EF Core, no Identity.
-- **Application** — commands, queries, handlers, DTOs, validators, Result types and the
+- **Application** — commands, queries, handlers, DTOs, Result types and the
   repository/Unit-of-Work interfaces. Depends only on Domain.
-- **Infrastructure** — EF Core `DbContext` and configurations, migrations, the five aggregate
+- **Infrastructure** — EF Core `DbContext` and configurations, migrations, the aggregate
   repositories, Identity, demo seeding, the ADO.NET report reader and the QuestPDF generator.
   Depends on Application + Domain.
 - **Web** — MVC controllers, Razor views, view models, authorization attributes, rate limiting
@@ -146,8 +145,8 @@ returned but not moved back to "pending".
 
 - **CQRS with Cortex.Mediator.** Controllers send commands and queries through
   [Cortex.Mediator](https://www.nuget.org/packages/Cortex.Mediator) (free/MIT); handlers return a
-  `Result`/`Result<T>` instead of error strings, and a FluentValidation pipeline behavior turns
-  validation failures into the same Result shape.
+  `Result`/`Result<T>` instead of error strings. Form-level validation uses DataAnnotations, and
+  handler guard clauses enforce the business rules that need database state.
 - **Repository + Unit of Work.** Each aggregate has one repository interface in Application and
   an EF Core implementation in Infrastructure. Atomic stock/status/customer updates stay in the
   repository methods that use `ExecuteUpdateAsync`, so the concurrency guarantees are unchanged.
@@ -191,13 +190,18 @@ docker compose up -d --build
 ## Project structure
 
 ```text
-SellWise.Domain/          entities, OrderStatus, OrderType, ProductLimits
-SellWise.Application/     CQRS features, DTOs, Result, validation, repository interfaces
-SellWise.Infrastructure/  EF Core, migrations, repositories, Unit of Work, Identity, seeding,
-                          ADO.NET report reader, QuestPDF generator
+SellWise.Domain/          entities, OrderStatus, OrderType, ProductLimits,
+                          Contracts/ (IAggregateRoot, IRepository, IUnitOfWork)
+SellWise.Application/     Contracts/ (repositories, IApplicationUnitOfWork, services),
+                          Features/<Area>/Commands|Queries, DTOs, Result
+SellWise.Infrastructure/  Data/ (AppDbContext, migrations, generic Repository, aggregate
+                          repositories, UnitOfWork/ApplicationUnitOfWork, readers, PDF, seed),
+                          Identity/, Extensions/DependencyInjections.cs
 SellWise.Web/             controllers, views, view models, mappings, authorization, rate limiting
 SellWise.Tests/           Unit/ (SQLite), Integration/ (real app + SQL Server container),
                           Architecture/ (dependency-rule tests)
+Directory.*.props         shared build settings and centrally pinned package versions
+global.json               .NET SDK pin with roll-forward
 scripts/                  start and reset-db scripts for PowerShell and bash
 docs/                     screenshots, plus the original project report (describes an earlier, larger version)
 ```
@@ -207,6 +211,12 @@ docs/                     screenshots, plus the original project report (describ
 - Dates are stored and grouped in UTC, so "today" follows UTC rather than the store's time zone.
 - The owner creates staff accounts with a password. There are no email invitations.
 - Low-stock alerts use a fixed threshold per product. There is no demand forecasting.
+
+## Roadmap
+
+The post-refactor tracking list — credibility fixes, stock movement ledger, reporting,
+purchase orders, CI hardening and interview preparation — is in
+[docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 

@@ -1,6 +1,6 @@
 using Cortex.Mediator.Queries;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 using SellWise.Application.Features.Stores;
 
 namespace SellWise.Application.Features.Auth.Queries;
@@ -10,16 +10,14 @@ public sealed record RedirectIfAuthenticatedQuery(string UserId)
     : IQuery<Result<AuthSessionDto?>>;
 
 public sealed class RedirectIfAuthenticatedQueryHandler
-    : IQueryHandler<RedirectIfAuthenticatedQuery, Result<AuthSessionDto?>>
-{
-    private readonly IUnitOfWork _uow;
+    : IQueryHandler<RedirectIfAuthenticatedQuery, Result<AuthSessionDto?>> {
+    private readonly IApplicationUnitOfWork _uow;
 
-    public RedirectIfAuthenticatedQueryHandler(IUnitOfWork uow) => _uow = uow;
+    public RedirectIfAuthenticatedQueryHandler(IApplicationUnitOfWork uow) => _uow = uow;
 
-    public async Task<Result<AuthSessionDto?>> HandleAsync(
+    public async Task<Result<AuthSessionDto?>> Handle(
         RedirectIfAuthenticatedQuery query,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var membership = await _uow.Stores.GetFirstMembershipAsync(
             query.UserId, cancellationToken);
 

@@ -1,6 +1,7 @@
 using Cortex.Mediator.Queries;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
+using SellWise.Application.Contracts.Repositories;
 
 namespace SellWise.Application.Features.Reports.Queries;
 
@@ -8,8 +9,7 @@ public sealed record ExportSalesReportQuery(Guid StoreId, int Days)
     : IQuery<Result<ReportFileDto>>;
 
 public sealed class ExportSalesReportQueryHandler
-    : IQueryHandler<ExportSalesReportQuery, Result<ReportFileDto>>
-{
+    : IQueryHandler<ExportSalesReportQuery, Result<ReportFileDto>> {
     private const int MaxRowsInPdf = 50;
     private readonly ISalesReportReader _reader;
     private readonly IOrderRepository _orders;
@@ -17,18 +17,16 @@ public sealed class ExportSalesReportQueryHandler
 
     public ExportSalesReportQueryHandler(
         ISalesReportReader reader,
-        IUnitOfWork uow,
-        ISalesReportPdfGenerator pdf)
-    {
+        IApplicationUnitOfWork uow,
+        ISalesReportPdfGenerator pdf) {
         _reader = reader;
         _orders = uow.Orders;
         _pdf = pdf;
     }
 
-    public async Task<Result<ReportFileDto>> HandleAsync(
+    public async Task<Result<ReportFileDto>> Handle(
         ExportSalesReportQuery query,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var days = ReportPeriods.Normalize(query.Days);
         var startDate = DateTime.UtcNow.AddDays(-days);
 

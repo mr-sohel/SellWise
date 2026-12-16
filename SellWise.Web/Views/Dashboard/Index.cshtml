@@ -2,7 +2,7 @@
 @{
     ViewData["Title"] = "Dashboard";
     var currentRangeTop = (string)ViewData["Range"]!;
-    var isStaff = (ViewData["CurrentStoreRole"] as string) != SellWise.Web.Authorization.StoreRoles.Owner;
+    var isStaff = (ViewData["CurrentStoreRole"] as string) != SellWise.Domain.Security.StoreRoles.Owner;
     int topPerformersPageSize = 5;
     int topPerformersTotalPages = (int)Math.Ceiling(Model.TopPerformers.Count / (double)topPerformersPageSize);
     if (topPerformersTotalPages < 1) topPerformersTotalPages = 1;

@@ -1,12 +1,10 @@
 namespace SellWise.Application.Common.Models;
 
 /// <summary>A success/failure result for commands that return no value.</summary>
-public sealed class Result : IResultResponse<Result>
-{
+public sealed class Result {
     private static readonly Result SuccessResult = new(true, Array.Empty<Error>());
 
-    private Result(bool isSuccess, IReadOnlyList<Error> errors)
-    {
+    private Result(bool isSuccess, IReadOnlyList<Error> errors) {
         IsSuccess = isSuccess;
         Errors = errors;
     }
@@ -17,10 +15,7 @@ public sealed class Result : IResultResponse<Result>
 
     public static Result Success() => SuccessResult;
 
-    public static Result Failure(Error error) => new(false, new[] { error });
+    public static Result Failure(Error error) => new(false, [error]);
 
     public static Result Failure(IEnumerable<Error> errors) => new(false, errors.ToArray());
-
-    public static Result FromErrors(IReadOnlyList<Error> errors) =>
-        errors.Count == 0 ? Success() : new(false, errors);
 }

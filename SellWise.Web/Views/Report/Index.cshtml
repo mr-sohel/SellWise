@@ -47,4 +47,14 @@
     <div class="text-muted small">
         <strong>Last 30 days:</strong> <strong>@Model.TotalOrders</strong> completed or active orders totaling <strong>৳@Model.TotalRevenue.ToString("N0")</strong>. Cancelled and returned orders are excluded.
     </div>
+
+    <div class="mt-4 pt-4 border-top">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h2 class="h5 mb-1">Profit and margin</h2>
+                <p class="text-muted small mb-0">Revenue, cost of goods, margin and inventory valuation for any period.</p>
+            </div>
+            <a asp-action="Profit" class="btn btn-outline-secondary">Open profit report</a>
+        </div>
+    </div>
 </div>

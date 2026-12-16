@@ -6,6 +6,5 @@ namespace SellWise.Web.Authorization;
 /// current user's role for the active store.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-public sealed class OwnerOnlyAttribute : Attribute
-{
+public sealed class OwnerOnlyAttribute : Attribute {
 }

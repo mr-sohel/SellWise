@@ -1,6 +1,6 @@
 using Cortex.Mediator.Queries;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 
 namespace SellWise.Application.Features.Orders.Queries;
 
@@ -13,16 +13,14 @@ public sealed record GetOrdersQuery(
     int PageSize) : IQuery<Result<PagedResult<OrderListItemDto>>>;
 
 public sealed class GetOrdersQueryHandler
-    : IQueryHandler<GetOrdersQuery, Result<PagedResult<OrderListItemDto>>>
-{
-    private readonly IUnitOfWork _uow;
+    : IQueryHandler<GetOrdersQuery, Result<PagedResult<OrderListItemDto>>> {
+    private readonly IApplicationUnitOfWork _uow;
 
-    public GetOrdersQueryHandler(IUnitOfWork uow) => _uow = uow;
+    public GetOrdersQueryHandler(IApplicationUnitOfWork uow) => _uow = uow;
 
-    public async Task<Result<PagedResult<OrderListItemDto>>> HandleAsync(
+    public async Task<Result<PagedResult<OrderListItemDto>>> Handle(
         GetOrdersQuery query,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var page = Math.Max(1, query.Page);
         var result = await _uow.Orders.GetPagedAsync(
             query.StoreId,

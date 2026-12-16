@@ -16,10 +16,8 @@ using SellWise.Web.ViewModels.Settings;
 namespace SellWise.Web.Mapping;
 
 /// <summary>Manual DTO → view-model mapping. View models stay presentation-only.</summary>
-public static class ViewModelMapping
-{
-    public static OrderViewModel ToViewModel(this OrderListItemDto dto) => new()
-    {
+public static class ViewModelMapping {
+    public static OrderViewModel ToViewModel(this OrderListItemDto dto) => new() {
         Id = dto.Id,
         OrderNumber = dto.OrderNumber,
         CustomerName = dto.CustomerName,
@@ -31,8 +29,7 @@ public static class ViewModelMapping
         SalespersonName = dto.SalespersonName
     };
 
-    public static OrderDetailsViewModel ToViewModel(this OrderDetailsDto dto) => new()
-    {
+    public static OrderDetailsViewModel ToViewModel(this OrderDetailsDto dto) => new() {
         Id = dto.Id,
         OrderNumber = dto.OrderNumber,
         Status = dto.Status,
@@ -49,8 +46,7 @@ public static class ViewModelMapping
         CustomerAddress = dto.CustomerAddress,
         StoreName = dto.StoreName,
         Currency = dto.Currency,
-        Items = dto.Items.Select(i => new OrderDetailItemViewModel
-        {
+        Items = dto.Items.Select(i => new OrderDetailItemViewModel {
             ProductName = i.ProductName,
             Quantity = i.Quantity,
             UnitPrice = i.UnitPrice,
@@ -58,8 +54,7 @@ public static class ViewModelMapping
         }).ToList()
     };
 
-    public static ProductViewModel ToViewModel(this ProductListItemDto dto) => new()
-    {
+    public static ProductViewModel ToViewModel(this ProductListItemDto dto) => new() {
         Id = dto.Id,
         Name = dto.Name,
         Sku = dto.Sku,
@@ -69,8 +64,7 @@ public static class ViewModelMapping
         Unit = dto.Unit
     };
 
-    public static ProductFormViewModel ToFormViewModel(this ProductEditDto dto) => new()
-    {
+    public static ProductFormViewModel ToFormViewModel(this ProductEditDto dto) => new() {
         Id = dto.Id,
         Version = dto.Version,
         Name = dto.Name,
@@ -83,8 +77,24 @@ public static class ViewModelMapping
         Unit = dto.Unit
     };
 
-    public static CustomerViewModel ToViewModel(this CustomerListItemDto dto) => new()
-    {
+    public static StockHistoryViewModel ToStockHistoryViewModel(this ProductStockHistoryDto dto) => new() {
+        ProductId = dto.ProductId,
+        ProductName = dto.ProductName,
+        Unit = dto.Unit,
+        CurrentStock = dto.CurrentStock,
+        LedgerBalance = dto.LedgerBalance,
+        Movements = dto.Movements.Select(m => new StockMovementViewModel {
+            Id = m.Id,
+            CreatedAt = m.CreatedAt,
+            Reason = m.Reason,
+            Delta = m.Delta,
+            BalanceAfter = m.BalanceAfter,
+            ReferenceId = m.ReferenceId,
+            UserId = m.UserId
+        }).ToList()
+    };
+
+    public static CustomerViewModel ToViewModel(this CustomerListItemDto dto) => new() {
         Id = dto.Id,
         Name = dto.Name,
         Phone = dto.Phone,
@@ -94,8 +104,7 @@ public static class ViewModelMapping
         LastOrderDate = dto.LastOrderDate
     };
 
-    public static CustomerEditViewModel ToEditViewModel(this CustomerEditDto dto) => new()
-    {
+    public static CustomerEditViewModel ToEditViewModel(this CustomerEditDto dto) => new() {
         Id = dto.Id,
         Name = dto.Name,
         Phone = dto.Phone,
@@ -103,8 +112,7 @@ public static class ViewModelMapping
         Address = dto.Address
     };
 
-    public static AlertViewModel ToViewModel(this AlertDto dto) => new()
-    {
+    public static AlertViewModel ToViewModel(this AlertDto dto) => new() {
         Id = dto.Id,
         ProductId = dto.ProductId,
         ProductName = dto.ProductName,
@@ -115,22 +123,46 @@ public static class ViewModelMapping
         CreatedAt = dto.CreatedAt
     };
 
-    public static ReportViewModel ToViewModel(this SalesSummaryDto dto) => new()
-    {
+    public static ReportViewModel ToViewModel(this SalesSummaryDto dto) => new() {
         TotalOrders = dto.TotalOrders,
         TotalRevenue = dto.TotalRevenue
     };
 
-    public static ProfileViewModel ToViewModel(this ProfileDto dto) => new()
-    {
+    public static ProfitReportViewModel ToViewModel(this ProfitReportDto dto) => new() {
+        Days = dto.Days,
+        Orders = dto.Orders,
+        UnitsSold = dto.UnitsSold,
+        Revenue = dto.Revenue,
+        CostOfGoodsSold = dto.CostOfGoodsSold,
+        GrossProfit = dto.GrossProfit,
+        MarginPercent = dto.MarginPercent,
+        InventoryValueAtCost = dto.InventoryValueAtCost,
+        InventoryValueAtRetail = dto.InventoryValueAtRetail,
+        Products = dto.Products.Select(p => new ProductProfitRowViewModel {
+            ProductName = p.ProductName,
+            UnitsSold = p.UnitsSold,
+            Revenue = p.Revenue,
+            CostOfGoodsSold = p.CostOfGoodsSold,
+            GrossProfit = p.GrossProfit,
+            MarginPercent = p.MarginPercent,
+            StockQuantity = p.StockQuantity,
+            StockValueAtCost = p.StockValueAtCost
+        }).ToList(),
+        DeadStock = dto.DeadStock.Select(d => new DeadStockRowViewModel {
+            ProductName = d.ProductName,
+            StockQuantity = d.StockQuantity,
+            StockValueAtCost = d.StockValueAtCost
+        }).ToList()
+    };
+
+    public static ProfileViewModel ToViewModel(this ProfileDto dto) => new() {
         Email = dto.Email,
         StoreName = dto.StoreName,
         OwnerName = dto.OwnerName,
         Role = dto.Role
     };
 
-    public static StaffMemberViewModel ToViewModel(this StaffMemberDto dto) => new()
-    {
+    public static StaffMemberViewModel ToViewModel(this StaffMemberDto dto) => new() {
         UserId = dto.UserId,
         Email = dto.Email,
         FullName = dto.FullName,
@@ -138,32 +170,27 @@ public static class ViewModelMapping
         JoinedAt = dto.JoinedAt
     };
 
-    public static DashboardViewModel ToViewModel(this DashboardOverviewDto dto) => new()
-    {
+    public static DashboardViewModel ToViewModel(this DashboardOverviewDto dto) => new() {
         TotalRevenue = dto.TotalRevenue,
         TotalOrders = dto.TotalOrders,
         AvgOrderValue = dto.AvgOrderValue,
         RevenueGrowth = dto.RevenueGrowth,
         LowStockCount = dto.LowStockCount,
-        RevenueTrend = dto.RevenueTrend.Select(p => new RevenuePoint
-        {
+        RevenueTrend = dto.RevenueTrend.Select(p => new RevenuePoint {
             Date = p.Date.ToString("MMM dd"),
             Revenue = p.Revenue
         }).ToList(),
-        CategorySales = dto.CategorySales.Select(p => new CategorySalesPoint
-        {
+        CategorySales = dto.CategorySales.Select(p => new CategorySalesPoint {
             Category = p.Category,
             Revenue = p.Revenue,
             Percentage = p.Percentage
         }).ToList(),
-        TopPerformers = dto.TopPerformers.Select(p => new ProductPerformancePoint
-        {
+        TopPerformers = dto.TopPerformers.Select(p => new ProductPerformancePoint {
             ProductName = p.ProductName,
             Revenue = p.Revenue,
             Rank = p.Rank
         }).ToList(),
-        NeedsAttention = dto.NeedsAttention.Select(p => new ProductAttentionPoint
-        {
+        NeedsAttention = dto.NeedsAttention.Select(p => new ProductAttentionPoint {
             ProductId = p.ProductId,
             ProductName = p.ProductName,
             Stock = p.Stock,

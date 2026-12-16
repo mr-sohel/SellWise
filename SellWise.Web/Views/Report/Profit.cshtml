@@ -1,0 +1,152 @@
+@model SellWise.Web.ViewModels.Report.ProfitReportViewModel
+@{
+    ViewData["Title"] = "Profit report";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div>
+        <h1 class="page-heading mb-1">Profit report</h1>
+        <p class="text-muted mb-0">Merchandise revenue, cost of goods and margin for the selected period.</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary">Back to reports</a>
+</div>
+
+<div class="card p-3 p-md-4 border-1 shadow-sm mb-4">
+    <form method="get" asp-action="Profit" class="row g-3 align-items-end">
+        <div class="col-12 col-md-5">
+            <label class="form-label" for="days">Reporting period</label>
+            <select class="form-select" id="days" name="days">
+                <option value="7" selected="@(Model.Days == 7)">Last 7 days</option>
+                <option value="30" selected="@(Model.Days == 30)">Last 30 days</option>
+                <option value="90" selected="@(Model.Days == 90)">Last 90 days</option>
+                <option value="365" selected="@(Model.Days == 365)">Last 365 days</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-7 d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary">Apply</button>
+            <a asp-action="ExportProfitCsv" asp-route-days="@Model.Days" class="btn btn-outline-secondary">
+                Download CSV
+            </a>
+        </div>
+    </form>
+</div>
+
+<div class="stat-strip mb-4">
+    <div class="stat">
+        <span class="stat-label">Revenue</span>
+        <div class="stat-value text-truncate">৳@Model.Revenue.ToString("N0")</div>
+        <span class="stat-note">@Model.Orders.ToString("N0") orders, @Model.UnitsSold.ToString("N0") units</span>
+    </div>
+    <div class="stat">
+        <span class="stat-label">Cost of goods sold</span>
+        <div class="stat-value text-truncate">৳@Model.CostOfGoodsSold.ToString("N0")</div>
+        <span class="stat-note">Cost price at the time of sale</span>
+    </div>
+    <div class="stat">
+        <span class="stat-label">Gross profit</span>
+        <div class="stat-value text-truncate">৳@Model.GrossProfit.ToString("N0")</div>
+        <span class="stat-note">Revenue minus cost of goods sold</span>
+    </div>
+    <div class="stat">
+        <span class="stat-label">Gross margin</span>
+        <div class="stat-value">@Model.MarginPercent.ToString("N1")%</div>
+        <span class="stat-note">Across all sold products</span>
+    </div>
+</div>
+
+<div class="stat-strip mb-4">
+    <div class="stat">
+        <span class="stat-label">Inventory at cost</span>
+        <div class="stat-value text-truncate">৳@Model.InventoryValueAtCost.ToString("N0")</div>
+        <span class="stat-note">Active products, current stock</span>
+    </div>
+    <div class="stat">
+        <span class="stat-label">Inventory at retail</span>
+        <div class="stat-value text-truncate">৳@Model.InventoryValueAtRetail.ToString("N0")</div>
+        <span class="stat-note">Current stock at selling price</span>
+    </div>
+</div>
+
+<div class="card shadow-sm border-1 mb-4">
+    <div class="card-body pb-0">
+        <h2 class="h5 mb-1">Product margin</h2>
+        <p class="text-muted small mb-3">Sold in the selected period. Cancelled and returned orders are excluded.</p>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>Product</th>
+                    <th class="text-end">Units</th>
+                    <th class="text-end">Revenue</th>
+                    <th class="text-end">COGS</th>
+                    <th class="text-end">Gross profit</th>
+                    <th class="text-end">Margin</th>
+                    <th class="text-end">Stock</th>
+                    <th class="text-end">Stock value</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Products.Count == 0)
+                {
+                    <tr>
+                        <td colspan="8" class="text-center text-muted py-5">No sales in this period.</td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var product in Model.Products)
+                    {
+                        <tr>
+                            <td class="fw-semibold">@product.ProductName</td>
+                            <td class="text-end">@product.UnitsSold.ToString("N0")</td>
+                            <td class="text-end">৳@product.Revenue.ToString("N0")</td>
+                            <td class="text-end">৳@product.CostOfGoodsSold.ToString("N0")</td>
+                            <td class="text-end">৳@product.GrossProfit.ToString("N0")</td>
+                            <td class="text-end">@product.MarginPercent.ToString("N1")%</td>
+                            <td class="text-end">@product.StockQuantity.ToString("N0")</td>
+                            <td class="text-end">৳@product.StockValueAtCost.ToString("N0")</td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card shadow-sm border-1 mb-4">
+    <div class="card-body pb-0">
+        <h2 class="h5 mb-1">Dead stock</h2>
+        <p class="text-muted small mb-3">
+            Active products with stock on hand but no sales in the selected period, ranked by tied-up capital.
+        </p>
+    </div>
+    @if (Model.DeadStock.Count == 0)
+    {
+        <p class="text-muted px-3 pb-3 mb-0">No dead stock in this period.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm mb-0 align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Product</th>
+                        <th class="text-end">Stock</th>
+                        <th class="text-end">Capital tied up</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var product in Model.DeadStock)
+                    {
+                        <tr>
+                            <td>@product.ProductName</td>
+                            <td class="text-end">@product.StockQuantity.ToString("N0")</td>
+                            <td class="text-end">৳@product.StockValueAtCost.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

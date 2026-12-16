@@ -8,23 +8,20 @@ using SellWise.Web.ViewModels.Customer;
 
 namespace SellWise.Web.Controllers;
 
-public class CustomerController : BaseController
-{
+public class CustomerController : BaseController {
     private const int PageSize = 20;
     private readonly IMediator _mediator;
 
     public CustomerController(IMediator mediator) : base(mediator) => _mediator = mediator;
 
-    public async Task<IActionResult> Index(string search, string sort, int page = 1)
-    {
+    public async Task<IActionResult> Index(string search, string sort, int page = 1) {
         page = Math.Max(1, page);
 
-        var result = await _mediator.SendAsync(
+        var result = await _mediator.QueryAsync(
             new GetCustomersQuery(StoreId, search, sort, page, PageSize),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
         }
@@ -47,8 +44,7 @@ public class CustomerController : BaseController
     public IActionResult Create() => View(new CustomerCreateViewModel());
 
     [HttpPost]
-    public async Task<IActionResult> Create(CustomerCreateViewModel model)
-    {
+    public async Task<IActionResult> Create(CustomerCreateViewModel model) {
         if (!ModelState.IsValid)
             return View(model);
 
@@ -56,8 +52,7 @@ public class CustomerController : BaseController
             new CreateCustomerCommand(StoreId, model.Name, model.Phone, model.Email, model.Address),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             return View(model);
         }
@@ -67,9 +62,8 @@ public class CustomerController : BaseController
     }
 
     [HttpGet]
-    public async Task<IActionResult> Edit(Guid id)
-    {
-        var result = await _mediator.SendAsync(
+    public async Task<IActionResult> Edit(Guid id) {
+        var result = await _mediator.QueryAsync(
             new GetCustomerForEditQuery(StoreId, id), HttpContext.RequestAborted);
 
         return result.IsSuccess
@@ -78,8 +72,7 @@ public class CustomerController : BaseController
     }
 
     [HttpPost]
-    public async Task<IActionResult> Edit(Guid id, CustomerEditViewModel model)
-    {
+    public async Task<IActionResult> Edit(Guid id, CustomerEditViewModel model) {
         if (id != model.Id)
             return BadRequest();
 
@@ -93,8 +86,7 @@ public class CustomerController : BaseController
                 new CustomerDetailsData(model.Name, model.Phone, model.Email, model.Address)),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             if (result.Errors.Any(error => error.Code == "NotFound"))
                 return NotFound();
 

@@ -8,18 +8,16 @@ using SellWise.Web.ViewModels.Settings;
 
 namespace SellWise.Web.Controllers;
 
-public class SettingsController : BaseController
-{
+public class SettingsController : BaseController {
     private readonly IMediator _mediator;
 
     public SettingsController(IMediator mediator) : base(mediator) => _mediator = mediator;
 
-    public async Task<IActionResult> Index()
-    {
+    public async Task<IActionResult> Index() {
         if (UserId == null)
             return RedirectToAction("Login", "Auth");
 
-        var result = await _mediator.SendAsync(
+        var result = await _mediator.QueryAsync(
             new GetProfileQuery(UserId, StoreId, Role), HttpContext.RequestAborted);
 
         if (!result.IsSuccess)
@@ -29,8 +27,7 @@ public class SettingsController : BaseController
     }
 
     [HttpPost]
-    public async Task<IActionResult> UpdateProfile(ProfileViewModel model)
-    {
+    public async Task<IActionResult> UpdateProfile(ProfileViewModel model) {
         if (UserId == null)
             return RedirectToAction("Login", "Auth");
 
@@ -43,8 +40,7 @@ public class SettingsController : BaseController
                 model.OwnerName),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             return await Index();
         }
@@ -54,8 +50,7 @@ public class SettingsController : BaseController
     }
 
     [HttpPost]
-    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model)
-    {
+    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model) {
         if (!ModelState.IsValid)
             return await Index();
 
@@ -66,8 +61,7 @@ public class SettingsController : BaseController
             new ChangePasswordCommand(UserId, model.CurrentPassword!, model.NewPassword!),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             return await Index();
         }
@@ -77,9 +71,8 @@ public class SettingsController : BaseController
     }
 
     [OwnerOnly]
-    public async Task<IActionResult> Staff()
-    {
-        var result = await _mediator.SendAsync(
+    public async Task<IActionResult> Staff() {
+        var result = await _mediator.QueryAsync(
             new GetStaffQuery(StoreId), HttpContext.RequestAborted);
 
         var staff = result.IsSuccess
@@ -94,10 +87,8 @@ public class SettingsController : BaseController
     /// linked to this store; otherwise a new account is created with the given password.
     /// </summary>
     [HttpPost, OwnerOnly]
-    public async Task<IActionResult> AddStaff(AddStaffViewModel model)
-    {
-        if (!ModelState.IsValid)
-        {
+    public async Task<IActionResult> AddStaff(AddStaffViewModel model) {
+        if (!ModelState.IsValid) {
             TempData["Error"] = "Please fill in all required fields.";
             return RedirectToAction(nameof(Staff));
         }
@@ -106,8 +97,7 @@ public class SettingsController : BaseController
             new AddStaffCommand(StoreId, model.Email, model.FullName, model.Password),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             TempData["Error"] = string.Join(" ", result.Errors.Select(error => error.Message));
             return RedirectToAction(nameof(Staff));
         }
@@ -117,8 +107,7 @@ public class SettingsController : BaseController
     }
 
     [HttpPost, OwnerOnly]
-    public async Task<IActionResult> RemoveStaff(string userId)
-    {
+    public async Task<IActionResult> RemoveStaff(string userId) {
         var result = await _mediator.SendAsync(
             new RemoveStaffCommand(StoreId, userId), HttpContext.RequestAborted);
 

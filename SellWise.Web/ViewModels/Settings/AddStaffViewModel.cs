@@ -2,8 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SellWise.Web.ViewModels.Settings;
 
-public class AddStaffViewModel
-{
+public class AddStaffViewModel {
     [Required]
     [EmailAddress]
     [Display(Name = "Email Address")]

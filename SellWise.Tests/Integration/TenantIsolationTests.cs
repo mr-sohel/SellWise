@@ -7,14 +7,12 @@ namespace SellWise.Tests.Integration;
 /// (an IDOR attack). Every attempt must fail and leave Store B's data untouched.
 /// </summary>
 [Collection(WebAppCollection.Name)]
-public class TenantIsolationTests
-{
+public class TenantIsolationTests {
     private readonly SellWiseAppFactory _app;
 
     public TenantIsolationTests(SellWiseAppFactory app) => _app = app;
 
-    private async Task<HttpClient> OwnerOfStoreAAsync()
-    {
+    private async Task<HttpClient> OwnerOfStoreAAsync() {
         var client = _app.CreateBrowser();
         await client.LoginAsync(SellWiseAppFactory.OwnerA);
         return client;
@@ -23,8 +21,7 @@ public class TenantIsolationTests
     [Theory]
     [InlineData("/Order/Details/{0}")]
     [InlineData("/Order/Invoice/{0}")]
-    public async Task CannotViewAnotherStoresOrder(string urlTemplate)
-    {
+    public async Task CannotViewAnotherStoresOrder(string urlTemplate) {
         var client = await OwnerOfStoreAAsync();
 
         var response = await client.GetAsync(string.Format(urlTemplate, _app.StoreBOrderId));
@@ -33,8 +30,7 @@ public class TenantIsolationTests
     }
 
     [Fact]
-    public async Task CannotEditAnotherStoresProduct()
-    {
+    public async Task CannotEditAnotherStoresProduct() {
         var client = await OwnerOfStoreAAsync();
 
         var response = await client.GetAsync($"/Product/Edit/{_app.StoreBProductId}");
@@ -43,8 +39,7 @@ public class TenantIsolationTests
     }
 
     [Fact]
-    public async Task CannotEditAnotherStoresCustomer()
-    {
+    public async Task CannotEditAnotherStoresCustomer() {
         var client = await OwnerOfStoreAAsync();
 
         var response = await client.GetAsync($"/Customer/Edit/{_app.StoreBCustomerId}");
@@ -53,12 +48,10 @@ public class TenantIsolationTests
     }
 
     [Fact]
-    public async Task CannotRestockAnotherStoresProduct()
-    {
+    public async Task CannotRestockAnotherStoresProduct() {
         var client = await OwnerOfStoreAAsync();
 
-        var response = await client.PostFormAsync("/Product/Restock", "/Product", new()
-        {
+        var response = await client.PostFormAsync("/Product/Restock", "/Product", new() {
             ["productId"] = _app.StoreBProductId.ToString(),
             ["quantity"] = "50"
         });
@@ -68,8 +61,7 @@ public class TenantIsolationTests
     }
 
     [Fact]
-    public async Task CannotCancelAnotherStoresOrder()
-    {
+    public async Task CannotCancelAnotherStoresOrder() {
         var client = await OwnerOfStoreAAsync();
 
         await client.PostFormAsync($"/Order/Cancel/{_app.StoreBOrderId}", "/Order");
@@ -78,12 +70,10 @@ public class TenantIsolationTests
     }
 
     [Fact]
-    public async Task CannotSwitchIntoAStoreTheUserIsNotAMemberOf()
-    {
+    public async Task CannotSwitchIntoAStoreTheUserIsNotAMemberOf() {
         var client = await OwnerOfStoreAAsync();
 
-        await client.PostFormAsync("/Auth/SwitchStore", "/Product", new()
-        {
+        await client.PostFormAsync("/Auth/SwitchStore", "/Product", new() {
             ["storeId"] = _app.StoreBId.ToString(),
             ["returnUrl"] = "/Product"
         });
@@ -94,8 +84,7 @@ public class TenantIsolationTests
     }
 
     [Fact]
-    public async Task ListsOnlyShowTheActiveStoresData()
-    {
+    public async Task ListsOnlyShowTheActiveStoresData() {
         var client = await OwnerOfStoreAAsync();
 
         Assert.DoesNotContain("ORD-B-SECRET", await client.GetStringAsync("/Order"));

@@ -1,0 +1,91 @@
+@model SellWise.Web.ViewModels.Product.StockHistoryViewModel
+@{
+    ViewData["Title"] = "Stock History";
+    var difference = Model.LedgerBalance - Model.CurrentStock;
+}
+
+<div class="page-header d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+        <h1 class="page-heading mb-1">Stock history</h1>
+        <p class="text-muted small mb-0">@Model.ProductName</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">&larr; Back to products</a>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-sm-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small mb-1">Current stock</div>
+                <div class="h4 mb-0">@Model.CurrentStock @Model.Unit</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small mb-1">Ledger balance</div>
+                <div class="h4 mb-0">@Model.LedgerBalance @Model.Unit</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-4">
+        <div class="card h-100">
+            <div class="card-body">
+                <div class="text-muted small mb-1">Difference</div>
+                <div class="h4 mb-0 @(difference == 0 ? "text-success" : "text-danger")">
+                    @(difference > 0 ? "+" : "")@difference @Model.Unit
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Reason</th>
+                        <th class="text-end">Change</th>
+                        <th class="text-end">Balance after</th>
+                        <th>Reference</th>
+                        <th>User</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var movement in Model.Movements)
+                    {
+                        <tr>
+                            <td class="text-nowrap">@movement.CreatedAt.ToString("MMM dd, yyyy HH:mm")</td>
+                            <td>@movement.Reason</td>
+                            <td class="text-end fw-bold @(movement.Delta >= 0 ? "text-success" : "text-danger")">
+                                @(movement.Delta > 0 ? "+" : "")@movement.Delta
+                            </td>
+                            <td class="text-end">@movement.BalanceAfter @Model.Unit</td>
+                            <td>
+                                @if (movement.ReferenceId.HasValue)
+                                {
+                                    <a asp-controller="Order" asp-action="Details" asp-route-id="@movement.ReferenceId">View order</a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                            <td class="text-muted small">@movement.UserId</td>
+                        </tr>
+                    }
+                    @if (Model.Movements.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-5">No stock movements yet.</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

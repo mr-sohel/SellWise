@@ -8,15 +8,13 @@ namespace SellWise.Tests.Integration;
 /// still add up. These are the races two cashiers (or a double-click) can cause in a shop.
 /// </summary>
 [Collection(WebAppCollection.Name)]
-public class ConcurrencyTests
-{
+public class ConcurrencyTests {
     private const int Parallel = 12;
     private readonly SellWiseAppFactory _app;
 
     public ConcurrencyTests(SellWiseAppFactory app) => _app = app;
 
-    private async Task<(HttpClient Client, string Token)> OwnerAsync()
-    {
+    private async Task<(HttpClient Client, string Token)> OwnerAsync() {
         var client = _app.CreateBrowser();
         await client.LoginAsync(SellWiseAppFactory.OwnerA);
         return (client, await client.GetTokenAsync("/Order/Create"));
@@ -24,8 +22,7 @@ public class ConcurrencyTests
 
     private static Task<HttpResponseMessage> Checkout(HttpClient client, string token, Guid productId, Guid idempotencyKey,
         Guid? customerId = null) =>
-        client.PostAsync("/Order/Create", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
+        client.PostAsync("/Order/Create", new FormUrlEncodedContent(new Dictionary<string, string> {
             ["__RequestVerificationToken"] = token,
             ["IdempotencyKey"] = idempotencyKey.ToString(),
             ["CustomerId"] = customerId?.ToString() ?? "",
@@ -34,14 +31,12 @@ public class ConcurrencyTests
             ["Items[0].Quantity"] = "1"
         }));
 
-    private Product NewProduct(int stock) => new()
-    {
+    private Product NewProduct(int stock) => new() {
         StoreId = _app.StoreAId, Name = $"Race-{Guid.NewGuid():N}", SellingPrice = 100, CostPrice = 50, StockQuantity = stock
     };
 
     [Fact]
-    public async Task ParallelCheckouts_NeverSellMoreThanTheStock()
-    {
+    public async Task ParallelCheckouts_NeverSellMoreThanTheStock() {
         var product = NewProduct(stock: 5);
         await _app.SeedAsync(product);
         var (client, token) = await OwnerAsync();
@@ -51,11 +46,16 @@ public class ConcurrencyTests
 
         Assert.Equal(0, _app.Query(db => db.Products.Single(p => p.Id == product.Id).StockQuantity));
         Assert.Equal(5, _app.Query(db => db.OrderItems.Count(i => i.ProductId == product.Id)));
+
+        var movements = _app.Query(db => db.StockMovements
+            .Where(m => m.ProductId == product.Id)
+            .ToList());
+        Assert.Equal(5, movements.Count);
+        Assert.Equal(-5, movements.Sum(m => m.Delta));
     }
 
     [Fact]
-    public async Task RepeatedSubmitsOfTheSameCheckout_CreateOneOrder()
-    {
+    public async Task RepeatedSubmitsOfTheSameCheckout_CreateOneOrder() {
         var product = NewProduct(stock: 50);
         await _app.SeedAsync(product);
         var (client, token) = await OwnerAsync();
@@ -70,8 +70,7 @@ public class ConcurrencyTests
     }
 
     [Fact]
-    public async Task ParallelOrdersForOneCustomer_AreAllCounted()
-    {
+    public async Task ParallelOrdersForOneCustomer_AreAllCounted() {
         // Each order is for a different product. (With one shared product, the stock row lock
         // would make the checkouts run one at a time and hide the race on the customer row.)
         var products = Enumerable.Range(0, Parallel).Select(_ => NewProduct(stock: 5)).ToArray();
@@ -87,12 +86,10 @@ public class ConcurrencyTests
     }
 
     [Fact]
-    public async Task ParallelCancelsOfOneOrder_RestoreStockOnce()
-    {
+    public async Task ParallelCancelsOfOneOrder_RestoreStockOnce() {
         // An online order for 2 units that has already taken stock (10 → 8).
         var product = NewProduct(stock: 8);
-        var order = new Order
-        {
+        var order = new Order {
             StoreId = _app.StoreAId, OrderNumber = $"ORD-RACE-{Guid.NewGuid():N}"[..30], Status = OrderStatus.Pending,
             OrderType = "online", Total = 200,
             Items = { new OrderItem { ProductId = product.Id, ProductName = product.Name, UnitPrice = 100, CostPrice = 50, Quantity = 2 } }
@@ -101,8 +98,7 @@ public class ConcurrencyTests
         var (client, token) = await OwnerAsync();
 
         await Task.WhenAll(Enumerable.Range(0, Parallel).Select(_ =>
-            client.PostAsync($"/Order/Cancel/{order.Id}", new FormUrlEncodedContent(new Dictionary<string, string>
-            {
+            client.PostAsync($"/Order/Cancel/{order.Id}", new FormUrlEncodedContent(new Dictionary<string, string> {
                 ["__RequestVerificationToken"] = token
             }))));
 

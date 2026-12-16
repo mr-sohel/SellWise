@@ -1,8 +1,7 @@
 namespace SellWise.Domain.Orders;
 
 /// <summary>Order channel values stored in <c>Order.OrderType</c>.</summary>
-public static class OrderType
-{
+public static class OrderType {
     public const string Offline = "offline";
     public const string Online = "online";
 

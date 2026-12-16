@@ -2,8 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SellWise.Web.ViewModels.Settings;
 
-public class ProfileViewModel
-{
+public class ProfileViewModel {
     public string? Email { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Store Name is required.")]

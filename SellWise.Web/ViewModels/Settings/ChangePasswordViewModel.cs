@@ -2,8 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SellWise.Web.ViewModels.Settings;
 
-public class ChangePasswordViewModel
-{
+public class ChangePasswordViewModel {
     [Required]
     [DataType(DataType.Password)]
     [Display(Name = "Current Password")]

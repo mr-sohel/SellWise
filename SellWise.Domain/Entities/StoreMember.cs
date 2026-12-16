@@ -2,8 +2,7 @@ using SellWise.Domain.Security;
 
 namespace SellWise.Domain.Entities;
 
-public class StoreMember
-{
+public class StoreMember {
     public Guid StoreId { get; set; }
     public Store Store { get; set; } = null!;
 

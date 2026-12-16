@@ -1,6 +1,6 @@
 using Cortex.Mediator.Queries;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 
 namespace SellWise.Application.Features.Orders.Queries;
 
@@ -9,16 +9,14 @@ public sealed record GetOrderFormDataQuery(Guid StoreId)
     : IQuery<Result<OrderFormDataDto>>;
 
 public sealed class GetOrderFormDataQueryHandler
-    : IQueryHandler<GetOrderFormDataQuery, Result<OrderFormDataDto>>
-{
-    private readonly IUnitOfWork _uow;
+    : IQueryHandler<GetOrderFormDataQuery, Result<OrderFormDataDto>> {
+    private readonly IApplicationUnitOfWork _uow;
 
-    public GetOrderFormDataQueryHandler(IUnitOfWork uow) => _uow = uow;
+    public GetOrderFormDataQueryHandler(IApplicationUnitOfWork uow) => _uow = uow;
 
-    public async Task<Result<OrderFormDataDto>> HandleAsync(
+    public async Task<Result<OrderFormDataDto>> Handle(
         GetOrderFormDataQuery query,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var products = await _uow.Products.GetOptionsAsync(query.StoreId, cancellationToken);
         var customers = await _uow.Customers.GetOptionsAsync(query.StoreId, cancellationToken);
 

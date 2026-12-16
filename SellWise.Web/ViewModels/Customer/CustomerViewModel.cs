@@ -2,8 +2,7 @@ using System;
 
 namespace SellWise.Web.ViewModels.Customer;
 
-public class CustomerViewModel
-{
+public class CustomerViewModel {
     public Guid Id { get; set; }
     public string? Name { get; set; }
     public string? Phone { get; set; }

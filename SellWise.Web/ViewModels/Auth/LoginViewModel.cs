@@ -2,8 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SellWise.Web.ViewModels.Auth;
 
-public class LoginViewModel
-{
+public class LoginViewModel {
     [Required]
     [EmailAddress]
     public string? Email { get; set; } = string.Empty;

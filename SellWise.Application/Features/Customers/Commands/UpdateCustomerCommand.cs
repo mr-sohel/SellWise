@@ -1,7 +1,6 @@
 using Cortex.Mediator.Commands;
-using FluentValidation;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 
 namespace SellWise.Application.Features.Customers.Commands;
 
@@ -10,28 +9,14 @@ public sealed record UpdateCustomerCommand(
     Guid Id,
     CustomerDetailsData Details) : ICommand<Result>;
 
-public sealed class UpdateCustomerCommandValidator : AbstractValidator<UpdateCustomerCommand>
-{
-    public UpdateCustomerCommandValidator()
-    {
-        RuleFor(x => x.StoreId).NotEmpty();
-        RuleFor(x => x.Id).NotEmpty();
-        RuleFor(x => x.Details.Name).NotEmpty().MaximumLength(200);
-        RuleFor(x => x.Details.Email).EmailAddress()
-            .When(x => !string.IsNullOrWhiteSpace(x.Details.Email));
-    }
-}
+public sealed class UpdateCustomerCommandHandler : ICommandHandler<UpdateCustomerCommand, Result> {
+    private readonly IApplicationUnitOfWork _uow;
 
-public sealed class UpdateCustomerCommandHandler : ICommandHandler<UpdateCustomerCommand, Result>
-{
-    private readonly IUnitOfWork _uow;
+    public UpdateCustomerCommandHandler(IApplicationUnitOfWork uow) => _uow = uow;
 
-    public UpdateCustomerCommandHandler(IUnitOfWork uow) => _uow = uow;
-
-    public async Task<Result> HandleAsync(
+    public async Task<Result> Handle(
         UpdateCustomerCommand command,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var details = command.Details;
 
         var updated = await _uow.Customers.UpdateDetailsAsync(

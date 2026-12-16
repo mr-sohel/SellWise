@@ -1,6 +1,6 @@
 using Cortex.Mediator.Queries;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 
 namespace SellWise.Application.Features.Dashboard.Queries;
 
@@ -8,16 +8,14 @@ public sealed record GetDashboardOverviewQuery(Guid StoreId, string Range)
     : IQuery<Result<DashboardOverviewDto>>;
 
 public sealed class GetDashboardOverviewQueryHandler
-    : IQueryHandler<GetDashboardOverviewQuery, Result<DashboardOverviewDto>>
-{
+    : IQueryHandler<GetDashboardOverviewQuery, Result<DashboardOverviewDto>> {
     private readonly IDashboardReader _dashboard;
 
     public GetDashboardOverviewQueryHandler(IDashboardReader dashboard) => _dashboard = dashboard;
 
-    public async Task<Result<DashboardOverviewDto>> HandleAsync(
+    public async Task<Result<DashboardOverviewDto>> Handle(
         GetDashboardOverviewQuery query,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         var range = DashboardRange.Normalize(query.Range);
         var overview = await _dashboard.GetOverviewAsync(
             query.StoreId, range, cancellationToken);

@@ -1,3 +1,6 @@
+using SellWise.Application.Features.Customers;
+using SellWise.Application.Features.Products;
+
 namespace SellWise.Application.Features.Orders;
 
 public sealed record OrderListItemDto(
@@ -37,18 +40,8 @@ public sealed record OrderDetailItemDto(
     decimal LineTotal);
 
 public sealed record OrderFormDataDto(
-    IReadOnlyList<OrderProductOptionDto> Products,
-    IReadOnlyList<OrderCustomerOptionDto> Customers);
-
-public sealed record OrderProductOptionDto(
-    Guid Id,
-    string Name,
-    string? Sku,
-    string Category,
-    decimal SellingPrice,
-    int StockQuantity);
-
-public sealed record OrderCustomerOptionDto(Guid Id, string Name, string? Phone);
+    IReadOnlyList<ProductOptionDto> Products,
+    IReadOnlyList<CustomerOptionDto> Customers);
 
 public sealed record DashboardKpisDto(decimal TodayRevenue, int TodayOrdersCount, int PendingOrdersCount);
 
