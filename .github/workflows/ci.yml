@@ -34,6 +34,11 @@ jobs:
           dotnet ef migrations has-pending-model-changes -p SellWise.Infrastructure -s SellWise.Web
 
       - name: Test
+        # GitHub's shared runner IP is frequently rate-limited by Docker Hub, which blocks
+        # Testcontainers from pulling the Ryuk reaper image. The runner disposes containers
+        # itself, so Ryuk is not needed here.
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: "true"
         run: dotnet test SellWise.slnx -c Release --no-build --collect:"XPlat Code Coverage" --results-directory coverage
 
       - name: Upload coverage
