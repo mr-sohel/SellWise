@@ -25,7 +25,7 @@ public class ProductFormViewModel
     public decimal SellingPrice { get; set; }
     
     [Required]
-    [Range(0, SellWise.Web.Services.ProductService.MaxStock)]
+    [Range(0, SellWise.Domain.Products.ProductLimits.MaxStock)]
     public int StockQuantity { get; set; }
     
     [Range(0, 1000000)]

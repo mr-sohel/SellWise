@@ -6,15 +6,15 @@ Set-Location -Path "$PSScriptRoot\..\SellWise.Web"
 
 Write-Host ""
 Write-Host "[1/3] Dropping existing database..." -ForegroundColor Yellow
-dotnet ef database drop -f --no-build
+dotnet ef database drop -f --no-build --project ../SellWise.Infrastructure
 if ($LASTEXITCODE -ne 0) {
     Write-Host "      Build required, running with build..." -ForegroundColor DarkYellow
-    dotnet ef database drop -f
+    dotnet ef database drop -f --project ../SellWise.Infrastructure
 }
 
 Write-Host ""
 Write-Host "[2/3] Applying migrations..." -ForegroundColor Yellow
-dotnet ef database update
+dotnet ef database update --project ../SellWise.Infrastructure
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Migration failed. Is the SQL Server container running?" -ForegroundColor Red
     exit 1

@@ -1,22 +1,37 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using SellWise.Web.Services;
-using SellWise.Web.ViewModels.Order;
+using SellWise.Application.Features.Orders;
+using SellWise.Application.Features.Orders.Commands;
+using SellWise.Infrastructure.Persistence;
 
 namespace SellWise.Tests.Unit;
 
-public class OrderServiceTests : IDisposable
+public class OrderCommandHandlerTests : IDisposable
 {
     private readonly TestDb _db = new();
 
     public void Dispose() => _db.Dispose();
 
-    private OrderService CreateService() => new(_db.CreateContext(), NullLogger<OrderService>.Instance);
+    private CreateOrderCommandHandler CreateCreateHandler() =>
+        new(new UnitOfWork(_db.CreateContext()), NullLogger<CreateOrderCommandHandler>.Instance);
 
-    private static OrderFormViewModel Order(params (Guid ProductId, int Quantity)[] lines) => new()
-    {
-        Items = lines.Select(l => new OrderItemViewModel { ProductId = l.ProductId, Quantity = l.Quantity }).ToList()
-    };
+    private ChangeOrderStatusCommandHandler CreateStatusHandler() =>
+        new(new UnitOfWork(_db.CreateContext()), NullLogger<ChangeOrderStatusCommandHandler>.Instance);
+
+    private static IReadOnlyList<OrderLineInput> Lines(params (Guid ProductId, int Quantity)[] lines) =>
+        lines.Select(line => new OrderLineInput(line.ProductId, line.Quantity)).ToList();
+
+    private static CreateOrderCommand Command(
+        Guid storeId,
+        IReadOnlyList<OrderLineInput> items,
+        string orderType = "offline",
+        decimal deliveryCharge = 0,
+        decimal discount = 0,
+        Guid? customerId = null,
+        Guid? idempotencyKey = null,
+        NewCustomerInput? newCustomer = null) =>
+        new(storeId, customerId, idempotencyKey, orderType, deliveryCharge, discount,
+            null, null, items, newCustomer);
 
     [Fact]
     public async Task CreateOrder_DecrementsStock_AndCalculatesTotal()
@@ -24,9 +39,10 @@ public class OrderServiceTests : IDisposable
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 10, price: 250m);
 
-        var error = await CreateService().CreateOrderAsync(store.Id, Order((product.Id, 3)));
+        var result = await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 3))), CancellationToken.None);
 
-        Assert.Null(error);
+        Assert.True(result.IsSuccess);
         Assert.Equal(7, _db.StockOf(product.Id));
         using var ctx = _db.CreateContext();
         var order = await ctx.Orders.Include(o => o.Items).SingleAsync();
@@ -41,9 +57,11 @@ public class OrderServiceTests : IDisposable
         var plenty = _db.AddProduct(store.Id, stock: 10, name: "Plenty");
         var scarce = _db.AddProduct(store.Id, stock: 1, name: "Scarce");
 
-        var error = await CreateService().CreateOrderAsync(store.Id, Order((plenty.Id, 2), (scarce.Id, 5)));
+        var result = await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((plenty.Id, 2), (scarce.Id, 5))), CancellationToken.None);
 
-        Assert.Contains("Insufficient stock", error);
+        Assert.True(result.IsFailure);
+        Assert.Contains("Insufficient stock", result.Errors[0].Message);
         // The first line's decrement must be rolled back too.
         Assert.Equal(10, _db.StockOf(plenty.Id));
         Assert.Equal(1, _db.StockOf(scarce.Id));
@@ -58,9 +76,10 @@ public class OrderServiceTests : IDisposable
         var product = _db.AddProduct(store.Id, stock: 5);
 
         // 3 + 3 = 6 > 5: splitting the quantity across lines must not bypass the check.
-        var error = await CreateService().CreateOrderAsync(store.Id, Order((product.Id, 3), (product.Id, 3)));
+        var result = await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 3), (product.Id, 3))), CancellationToken.None);
 
-        Assert.NotNull(error);
+        Assert.True(result.IsFailure);
         Assert.Equal(5, _db.StockOf(product.Id));
     }
 
@@ -69,11 +88,10 @@ public class OrderServiceTests : IDisposable
     {
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5, price: 100m);
-        var model = Order((product.Id, 1));
-        model.OrderType = "offline";
-        model.DeliveryCharge = 60m;
 
-        await CreateService().CreateOrderAsync(store.Id, model);
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 1)), orderType: "offline", deliveryCharge: 60m),
+            CancellationToken.None);
 
         using var ctx = _db.CreateContext();
         var order = await ctx.Orders.SingleAsync();
@@ -86,11 +104,10 @@ public class OrderServiceTests : IDisposable
     {
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5, price: 100m);
-        var model = Order((product.Id, 1));
-        model.OrderType = "online";
-        model.DeliveryCharge = 60m;
 
-        await CreateService().CreateOrderAsync(store.Id, model);
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 1)), orderType: "online", deliveryCharge: 60m),
+            CancellationToken.None);
 
         using var ctx = _db.CreateContext();
         var order = await ctx.Orders.SingleAsync();
@@ -103,12 +120,11 @@ public class OrderServiceTests : IDisposable
     {
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5, price: 100m);
-        var model = Order((product.Id, 1));
-        model.Discount = 500m;
 
-        var error = await CreateService().CreateOrderAsync(store.Id, model);
+        var result = await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 1)), discount: 500m), CancellationToken.None);
 
-        Assert.Equal("Discount cannot exceed the order total.", error);
+        Assert.Equal("Discount cannot exceed the order total.", result.Errors[0].Message);
         Assert.Equal(5, _db.StockOf(product.Id));
     }
 
@@ -119,9 +135,10 @@ public class OrderServiceTests : IDisposable
         var otherStore = _db.AddStore("Other");
         var otherProduct = _db.AddProduct(otherStore.Id, stock: 5);
 
-        var error = await CreateService().CreateOrderAsync(myStore.Id, Order((otherProduct.Id, 1)));
+        var result = await CreateCreateHandler().HandleAsync(
+            Command(myStore.Id, Lines((otherProduct.Id, 1))), CancellationToken.None);
 
-        Assert.Equal("Product not found in your store.", error);
+        Assert.Equal("Product not found in your store.", result.Errors[0].Message);
         Assert.Equal(5, _db.StockOf(otherProduct.Id));
     }
 
@@ -131,10 +148,10 @@ public class OrderServiceTests : IDisposable
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5, price: 100m);
         var customer = _db.AddCustomer(store.Id);
-        var model = Order((product.Id, 2));
-        model.CustomerId = customer.Id;
 
-        await CreateService().CreateOrderAsync(store.Id, model);
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 2)), customerId: customer.Id),
+            CancellationToken.None);
 
         using var ctx = _db.CreateContext();
         var updated = await ctx.Customers.SingleAsync();
@@ -148,17 +165,18 @@ public class OrderServiceTests : IDisposable
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5, price: 100m);
         var customer = _db.AddCustomer(store.Id);
-        var model = Order((product.Id, 2));
-        model.CustomerId = customer.Id;
-        model.OrderType = "online";   // starts as pending, so it can be cancelled
-        await CreateService().CreateOrderAsync(store.Id, model);
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 2)), orderType: "online", customerId: customer.Id),
+            CancellationToken.None);
+
         Guid orderId;
         using (var ctx = _db.CreateContext())
             orderId = (await ctx.Orders.SingleAsync()).Id;
 
-        var error = await CreateService().ChangeOrderStatusAsync(orderId, store.Id, "cancelled");
+        var result = await CreateStatusHandler().HandleAsync(
+            new ChangeOrderStatusCommand(orderId, store.Id, "cancelled"), CancellationToken.None);
 
-        Assert.Null(error);
+        Assert.True(result.IsSuccess);
         Assert.Equal(5, _db.StockOf(product.Id));
         using var check = _db.CreateContext();
         var updated = await check.Customers.SingleAsync();
@@ -171,19 +189,25 @@ public class OrderServiceTests : IDisposable
     {
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 2);
-        var online = Order((product.Id, 2));
-        online.OrderType = "online";
-        await CreateService().CreateOrderAsync(store.Id, online);
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 2)), orderType: "online"),
+            CancellationToken.None);
+
         Guid orderId;
         using (var ctx = _db.CreateContext())
             orderId = (await ctx.Orders.SingleAsync()).Id;
-        Assert.Null(await CreateService().ChangeOrderStatusAsync(orderId, store.Id, "cancelled"));
+
+        Assert.True((await CreateStatusHandler().HandleAsync(
+            new ChangeOrderStatusCommand(orderId, store.Id, "cancelled"), CancellationToken.None)).IsSuccess);
         Assert.Equal(2, _db.StockOf(product.Id));
-        await CreateService().CreateOrderAsync(store.Id, Order((product.Id, 2)));  // sells the restored stock
 
-        var error = await CreateService().ChangeOrderStatusAsync(orderId, store.Id, "pending");  // re-open
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 2))), CancellationToken.None);  // sells the restored stock
 
-        Assert.NotNull(error);
+        var result = await CreateStatusHandler().HandleAsync(
+            new ChangeOrderStatusCommand(orderId, store.Id, "pending"), CancellationToken.None);  // re-open
+
+        Assert.True(result.IsFailure);
         Assert.Equal(0, _db.StockOf(product.Id));
     }
 
@@ -195,14 +219,17 @@ public class OrderServiceTests : IDisposable
     {
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5);
-        await CreateService().CreateOrderAsync(store.Id, Order((product.Id, 1)));   // walk-in → completed
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 1))), CancellationToken.None);   // walk-in → completed
+
         Guid orderId;
         using (var ctx = _db.CreateContext())
             orderId = (await ctx.Orders.SingleAsync()).Id;
 
-        var error = await CreateService().ChangeOrderStatusAsync(orderId, store.Id, target);
+        var result = await CreateStatusHandler().HandleAsync(
+            new ChangeOrderStatusCommand(orderId, store.Id, target), CancellationToken.None);
 
-        Assert.NotNull(error);
+        Assert.True(result.IsFailure);
         Assert.Equal(4, _db.StockOf(product.Id));
     }
 
@@ -213,13 +240,11 @@ public class OrderServiceTests : IDisposable
         var product = _db.AddProduct(store.Id, stock: 5);
         var key = Guid.NewGuid();
 
-        var first = Order((product.Id, 2));
-        first.IdempotencyKey = key;
-        var resubmit = Order((product.Id, 2));
-        resubmit.IdempotencyKey = key;
+        var first = Command(store.Id, Lines((product.Id, 2)), idempotencyKey: key);
+        var resubmit = Command(store.Id, Lines((product.Id, 2)), idempotencyKey: key);
 
-        Assert.Null(await CreateService().CreateOrderAsync(store.Id, first));
-        Assert.Null(await CreateService().CreateOrderAsync(store.Id, resubmit));   // reported as success
+        Assert.True((await CreateCreateHandler().HandleAsync(first, CancellationToken.None)).IsSuccess);
+        Assert.True((await CreateCreateHandler().HandleAsync(resubmit, CancellationToken.None)).IsSuccess);
 
         Assert.Equal(3, _db.StockOf(product.Id));
         using var ctx = _db.CreateContext();
@@ -233,14 +258,19 @@ public class OrderServiceTests : IDisposable
         var product = _db.AddProduct(store.Id, stock: 5, price: 100m);
         using (var ctx = _db.CreateContext())
         {
-            ctx.Customers.Add(new SellWise.Web.Models.Customer { StoreId = store.Id, Name = "Rahim", Phone = "01711000000" });
+            ctx.Customers.Add(new SellWise.Domain.Entities.Customer
+            {
+                StoreId = store.Id,
+                Name = "Rahim",
+                Phone = "01711000000"
+            });
             await ctx.SaveChangesAsync();
         }
-        var model = Order((product.Id, 1));
-        model.NewCustomerName = "Rahim Uddin";
-        model.NewCustomerPhone = " 01711000000 ";
 
-        await CreateService().CreateOrderAsync(store.Id, model);
+        await CreateCreateHandler().HandleAsync(
+            Command(store.Id, Lines((product.Id, 1)),
+                newCustomer: new NewCustomerInput("Rahim Uddin", " 01711000000 ", null)),
+            CancellationToken.None);
 
         using var check = _db.CreateContext();
         var customer = await check.Customers.SingleAsync();

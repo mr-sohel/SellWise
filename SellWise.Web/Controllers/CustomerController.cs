@@ -1,8 +1,9 @@
+using Cortex.Mediator;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using SellWise.Web.Authorization;
-using SellWise.Web.Data;
-using SellWise.Web.Services;
+using SellWise.Application.Features.Customers;
+using SellWise.Application.Features.Customers.Commands;
+using SellWise.Application.Features.Customers.Queries;
+using SellWise.Web.Mapping;
 using SellWise.Web.ViewModels.Customer;
 
 namespace SellWise.Web.Controllers;
@@ -10,62 +11,36 @@ namespace SellWise.Web.Controllers;
 public class CustomerController : BaseController
 {
     private const int PageSize = 20;
-    private readonly ICustomerService _customerService;
+    private readonly IMediator _mediator;
 
-    public CustomerController(AppDbContext db, ICustomerService customerService) : base(db)
-    {
-        _customerService = customerService;
-    }
+    public CustomerController(IMediator mediator) : base(mediator) => _mediator = mediator;
 
     public async Task<IActionResult> Index(string search, string sort, int page = 1)
     {
         page = Math.Max(1, page);
-        var query = Db.Customers.Where(c => c.StoreId == StoreId);
 
-        if (!string.IsNullOrEmpty(search))
+        var result = await _mediator.SendAsync(
+            new GetCustomersQuery(StoreId, search, sort, page, PageSize),
+            HttpContext.RequestAborted);
+
+        if (!result.IsSuccess)
         {
-            query = query.Where(c => c.Name.Contains(search)
-                || (c.Phone != null && c.Phone.Contains(search))
-                || (c.Email != null && c.Email.Contains(search)));
+            AddErrors(result);
+            TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
         }
 
-        query = sort?.ToLower() switch
-        {
-            "name_asc" => query.OrderBy(c => c.Name),
-            "name_desc" => query.OrderByDescending(c => c.Name),
-            "spent_desc" => query.OrderByDescending(c => c.TotalSpent),
-            "spent_asc" => query.OrderBy(c => c.TotalSpent),
-            "orders_desc" => query.OrderByDescending(c => c.TotalOrders),
-            "orders_asc" => query.OrderBy(c => c.TotalOrders),
-            "recent_desc" => query.OrderByDescending(c => c.LastOrderDate),
-            "recent_asc" => query.OrderBy(c => c.LastOrderDate),
-            _ => query.OrderByDescending(c => c.CreatedAt)
-        };
+        var pageResult = result.IsSuccess
+            ? result.Value
+            : new SellWise.Application.Common.Models.PagedResult<CustomerListItemDto>(
+                Array.Empty<CustomerListItemDto>(), 0, page, PageSize);
 
-        int totalItems = await query.CountAsync();
-
-        var customers = await query
-            .Skip((page - 1) * PageSize)
-            .Take(PageSize)
-            .Select(c => new CustomerViewModel
-            {
-                Id = c.Id,
-                Name = c.Name,
-                Phone = c.Phone,
-                Email = c.Email,
-                TotalOrders = c.TotalOrders,
-                TotalSpent = c.TotalSpent,
-                LastOrderDate = c.LastOrderDate
-            })
-            .ToListAsync();
-
-        ViewData["CurrentPage"] = page;
-        ViewData["TotalPages"] = (int)Math.Ceiling(totalItems / (double)PageSize);
+        ViewData["CurrentPage"] = pageResult.Page;
+        ViewData["TotalPages"] = pageResult.TotalPages;
         ViewData["Search"] = search;
         ViewData["Sort"] = sort;
-        ViewData["TotalItems"] = totalItems;
+        ViewData["TotalItems"] = pageResult.TotalCount;
 
-        return View(customers);
+        return View(pageResult.Items.Select(item => item.ToViewModel()).ToList());
     }
 
     [HttpGet]
@@ -77,7 +52,16 @@ public class CustomerController : BaseController
         if (!ModelState.IsValid)
             return View(model);
 
-        await _customerService.CreateCustomerAsync(StoreId, model);
+        var result = await _mediator.SendAsync(
+            new CreateCustomerCommand(StoreId, model.Name, model.Phone, model.Email, model.Address),
+            HttpContext.RequestAborted);
+
+        if (!result.IsSuccess)
+        {
+            AddErrors(result);
+            return View(model);
+        }
+
         TempData["SuccessMessage"] = $"Customer \"{model.Name}\" created successfully.";
         return RedirectToAction(nameof(Index));
     }
@@ -85,18 +69,12 @@ public class CustomerController : BaseController
     [HttpGet]
     public async Task<IActionResult> Edit(Guid id)
     {
-        var customer = await Db.Customers.FirstOrDefaultAsync(c => c.Id == id && c.StoreId == StoreId);
-        if (customer == null)
-            return NotFound();
+        var result = await _mediator.SendAsync(
+            new GetCustomerForEditQuery(StoreId, id), HttpContext.RequestAborted);
 
-        return View(new CustomerEditViewModel
-        {
-            Id = customer.Id,
-            Name = customer.Name,
-            Phone = customer.Phone,
-            Email = customer.Email,
-            Address = customer.Address
-        });
+        return result.IsSuccess
+            ? View(result.Value.ToEditViewModel())
+            : NotFound();
     }
 
     [HttpPost]
@@ -108,9 +86,21 @@ public class CustomerController : BaseController
         if (!ModelState.IsValid)
             return View(model);
 
-        var updated = await _customerService.UpdateCustomerAsync(StoreId, id, model);
-        if (!updated)
-            return NotFound();
+        var result = await _mediator.SendAsync(
+            new UpdateCustomerCommand(
+                StoreId,
+                id,
+                new CustomerDetailsData(model.Name, model.Phone, model.Email, model.Address)),
+            HttpContext.RequestAborted);
+
+        if (!result.IsSuccess)
+        {
+            if (result.Errors.Any(error => error.Code == "NotFound"))
+                return NotFound();
+
+            AddErrors(result);
+            return View(model);
+        }
 
         TempData["SuccessMessage"] = $"Customer \"{model.Name}\" updated successfully.";
         return RedirectToAction(nameof(Index));

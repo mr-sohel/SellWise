@@ -29,7 +29,9 @@ services:
       start_period: 30s
 
   sellwise-web:
-    build: ./SellWise.Web
+    build:
+      context: .
+      dockerfile: SellWise.Web/Dockerfile
     container_name: sellwise-web
     environment:
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=SellWise;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False;"

@@ -9,11 +9,12 @@ cd "$(dirname "$0")/../SellWise.Web" || exit 1
 
 echo ""
 echo -e "\033[1;33m[1/3] Dropping existing database...\033[0m"
-dotnet ef database drop -f --no-build 2>/dev/null || dotnet ef database drop -f
+dotnet ef database drop -f --no-build --project ../SellWise.Infrastructure 2>/dev/null || \
+    dotnet ef database drop -f --project ../SellWise.Infrastructure
 
 echo ""
 echo -e "\033[1;33m[2/3] Applying migrations...\033[0m"
-if ! dotnet ef database update; then
+if ! dotnet ef database update --project ../SellWise.Infrastructure; then
     echo -e "\033[1;31m[ERROR] Migration failed. Is the SQL Server container running?\033[0m"
     exit 1
 fi

@@ -1,4 +1,5 @@
-using SellWise.Web.Models;
+using SellWise.Domain.Entities;
+using SellWise.Domain.Orders;
 
 namespace SellWise.Tests.Integration;
 

@@ -2,11 +2,15 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY SellWise.Web.csproj .
-RUN dotnet restore
+COPY Directory.Build.props ./
+COPY SellWise.Domain/SellWise.Domain.csproj SellWise.Domain/
+COPY SellWise.Application/SellWise.Application.csproj SellWise.Application/
+COPY SellWise.Infrastructure/SellWise.Infrastructure.csproj SellWise.Infrastructure/
+COPY SellWise.Web/SellWise.Web.csproj SellWise.Web/
+RUN dotnet restore SellWise.Web/SellWise.Web.csproj
 
 COPY . .
-RUN dotnet publish -c Release -o /app/publish --no-restore
+RUN dotnet publish SellWise.Web/SellWise.Web.csproj -c Release -o /app/publish --no-restore
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

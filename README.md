@@ -70,20 +70,40 @@ dotnet run
 | | |
 |---|---|
 | **Backend** | ASP.NET Core 10 MVC, Entity Framework Core 10, ASP.NET Core Identity |
+| **Architecture** | Clean Architecture (Domain, Application, Infrastructure, Web), CQRS with Cortex.Mediator, Repository + Unit of Work |
 | **Database** | SQL Server |
 | **Frontend** | Razor views, Bootstrap 5, Chart.js |
 | **PDFs** | QuestPDF |
-| **Tests** | xUnit, SQLite (unit), Testcontainers with SQL Server (integration) |
+| **Tests** | xUnit, SQLite (unit), Testcontainers with SQL Server (integration), architecture tests |
 | **Delivery** | Docker Compose, Caddy (automatic HTTPS), GitHub Actions |
 
 ## How it works
 
 ```text
-Browser ──HTTP──▶ SellWise.Web (ASP.NET Core MVC) ──EF Core──▶ SQL Server
+Browser ──HTTP──▶ SellWise.Web (ASP.NET Core MVC)
+                      │  commands / queries
+                      ▼
+              SellWise.Application ──▶ SellWise.Domain
+                      ▲
+                      │ interfaces implemented by
+              SellWise.Infrastructure (EF Core, Identity, ADO.NET, QuestPDF)
 ```
 
-Controllers stay thin. The business rules live in `Services/`. The decisions below are the ones I'd point to in
-a code review.
+Controllers stay thin. Use cases live in `Application/Features/`; the business rules and
+concurrency guarantees stay inside the command handlers and the infrastructure repositories.
+The decisions below are the ones I'd point to in a code review.
+
+### Layers and the dependency rule
+
+- **Domain** — entities, the order state machine, stock limits and small factories. No packages,
+  no EF Core, no Identity.
+- **Application** — commands, queries, handlers, DTOs, validators, Result types and the
+  repository/Unit-of-Work interfaces. Depends only on Domain.
+- **Infrastructure** — EF Core `DbContext` and configurations, migrations, the five aggregate
+  repositories, Identity, demo seeding, the ADO.NET report reader and the QuestPDF generator.
+  Depends on Application + Domain.
+- **Web** — MVC controllers, Razor views, view models, authorization attributes, rate limiting
+  and the composition root. Depends on Application + Infrastructure.
 
 ### Every store's data stays separate
 
@@ -119,11 +139,18 @@ can't give that guarantee. The order, the stock changes and the customer totals 
 `Product.Version` is a plain counter rather than a SQL `rowversion` on purpose. Every sale updates the product
 row, so with a `rowversion` an owner editing a price would get a false conflict whenever something sold.
 
-Order statuses follow a small state machine (`Models/OrderStatus.cs`). For example, a completed sale can be
+Order statuses follow a small state machine (`SellWise.Domain/Orders/OrderStatus.cs`). For example, a completed sale can be
 returned but not moved back to "pending".
 
 ### Other choices
 
+- **CQRS with Cortex.Mediator.** Controllers send commands and queries through
+  [Cortex.Mediator](https://www.nuget.org/packages/Cortex.Mediator) (free/MIT); handlers return a
+  `Result`/`Result<T>` instead of error strings, and a FluentValidation pipeline behavior turns
+  validation failures into the same Result shape.
+- **Repository + Unit of Work.** Each aggregate has one repository interface in Application and
+  an EF Core implementation in Infrastructure. Atomic stock/status/customer updates stay in the
+  repository methods that use `ExecuteUpdateAsync`, so the concurrency guarantees are unchanged.
 - **Rate limiting.** ASP.NET Core's built-in limiter caps each user's traffic, limits login and signup attempts
   per IP, and applies a tighter limit to the dashboard. Rejected requests get `429` with a `Retry-After` header.
 - **Soft delete for products.** Deleted products are hidden (`IsActive = false`), not removed, so past orders and
@@ -135,7 +162,9 @@ returned but not moved back to "pending".
 dotnet test SellWise.slnx      # needs Docker for the integration tests
 ```
 
-- **Unit tests** check the checkout and cancellation rules against in-memory SQLite.
+- **Unit tests** check the checkout, cancellation, product and customer rules against in-memory SQLite.
+- **Architecture tests** assert the dependency rule: Domain has no outer references, Application
+  has no Infrastructure/Web/EF/Identity references, and the layers only point inward.
 - **Integration tests** run the real app against a throwaway SQL Server container and act like a browser
   (cookies, forms, anti-forgery tokens). They check that:
   - the owner of one store can't read or change another store's orders, products or customers by guessing ids
@@ -162,19 +191,15 @@ docker compose up -d --build
 ## Project structure
 
 ```text
-SellWise.Web/
-  Authorization/   roles and the [OwnerOnly] attribute
-  Controllers/     thin MVC controllers; BaseController resolves the store and role
-  Data/            AppDbContext, startup migration and demo data
-  Infrastructure/  rate limiting
-  Migrations/      EF Core migrations
-  Models/          entities
-  Services/        business logic (orders, products, customers, analytics, alerts)
-  ViewModels/      form and view models (entities are never bound directly)
-  Views/           Razor views
-SellWise.Tests/    Unit/ (fast, SQLite) and Integration/ (real app + SQL Server container)
-scripts/           start and reset-db scripts for PowerShell and bash
-docs/              screenshots, plus the original project report (describes an earlier, larger version)
+SellWise.Domain/          entities, OrderStatus, OrderType, ProductLimits
+SellWise.Application/     CQRS features, DTOs, Result, validation, repository interfaces
+SellWise.Infrastructure/  EF Core, migrations, repositories, Unit of Work, Identity, seeding,
+                          ADO.NET report reader, QuestPDF generator
+SellWise.Web/             controllers, views, view models, mappings, authorization, rate limiting
+SellWise.Tests/           Unit/ (SQLite), Integration/ (real app + SQL Server container),
+                          Architecture/ (dependency-rule tests)
+scripts/                  start and reset-db scripts for PowerShell and bash
+docs/                     screenshots, plus the original project report (describes an earlier, larger version)
 ```
 
 ## Known limitations

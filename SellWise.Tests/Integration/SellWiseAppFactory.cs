@@ -2,9 +2,10 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using SellWise.Domain.Entities;
+using SellWise.Infrastructure.Identity;
+using SellWise.Infrastructure.Persistence;
 using SellWise.Web.Authorization;
-using SellWise.Web.Data;
-using SellWise.Web.Models;
 using Testcontainers.MsSql;
 
 namespace SellWise.Tests.Integration;

@@ -3,11 +3,11 @@
     ViewData["Title"] = "Order Details";
     var currency = Model.Currency ?? "৳";
 
-    // Only offer the transitions the server allows (see Models/OrderStatus.cs).
-    var nextStatuses = SellWise.Web.Models.OrderStatus.NextStatuses(Model.Status?.ToLower() ?? "pending")
-        .Where(s => s != SellWise.Web.Models.OrderStatus.Cancelled)
+    // Only offer the transitions the server allows (see Domain/Orders/OrderStatus.cs).
+    var nextStatuses = OrderStatus.NextStatuses(Model.Status?.ToLower() ?? "pending")
+        .Where(s => s != OrderStatus.Cancelled)
         .ToList();
-    var canCancel = SellWise.Web.Models.OrderStatus.CanChange(Model.Status?.ToLower() ?? "pending", SellWise.Web.Models.OrderStatus.Cancelled);
+    var canCancel = OrderStatus.CanChange(Model.Status?.ToLower() ?? "pending", OrderStatus.Cancelled);
     var statusCssClass = Model.Status?.ToLower() switch {
         "completed"  => "status-completed",
         "delivered"  => "status-delivered",
@@ -597,7 +597,7 @@ else
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="status" value="@s" />
                                     <button type="submit" class="status-change-btn w-100">
-                                        @(s == SellWise.Web.Models.OrderStatus.Pending && isCancelled ? "re-open" : s)
+                                        @(s == OrderStatus.Pending && isCancelled ? "re-open" : s)
                                     </button>
                                 </form>
                             }

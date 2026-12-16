@@ -1,10 +1,10 @@
-using MediatR;
-using Microsoft.AspNetCore.Identity;
+using System.Text.Json;
+using Cortex.Mediator;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using SellWise.Web.Application.Orders;
-using SellWise.Web.Data;
-using SellWise.Web.Models;
+using SellWise.Application.Features.Orders;
+using SellWise.Application.Features.Orders.Commands;
+using SellWise.Application.Features.Orders.Queries;
+using SellWise.Web.Mapping;
 using SellWise.Web.ViewModels.Order;
 
 namespace SellWise.Web.Controllers;
@@ -12,110 +12,108 @@ namespace SellWise.Web.Controllers;
 public class OrderController : BaseController
 {
     private const int PageSize = 20;
-    private readonly IMediator _mediator;
-    private readonly UserManager<ApplicationUser> _userManager;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public OrderController(AppDbContext db, IMediator mediator, UserManager<ApplicationUser> userManager) : base(db)
-    {
-        _mediator = mediator;
-        _userManager = userManager;
-    }
+    private readonly IMediator _mediator;
+
+    public OrderController(IMediator mediator) : base(mediator) => _mediator = mediator;
 
     public async Task<IActionResult> Index(string search, string status, string dateRange, int page = 1)
     {
         page = Math.Max(1, page);
 
-        var query = Db.Orders
-            .Include(o => o.Customer)
-            .Where(o => o.StoreId == StoreId);
+        var kpis = await _mediator.SendAsync(
+            new GetDashboardKpisQuery(StoreId), HttpContext.RequestAborted);
 
-        var today = DateTime.UtcNow.Date;
-        query = dateRange switch
+        if (kpis.IsSuccess)
         {
-            "today" => query.Where(o => o.OrderDate >= today),
-            "yesterday" => query.Where(o => o.OrderDate >= today.AddDays(-1) && o.OrderDate < today),
-            "week" => query.Where(o => o.OrderDate >= today.AddDays(-7)),
-            "month" => query.Where(o => o.OrderDate >= today.AddMonths(-1)),
-            _ => query
-        };
+            ViewBag.TodayRevenue = kpis.Value.TodayRevenue;
+            ViewBag.TodayOrdersCount = kpis.Value.TodayOrdersCount;
+            ViewBag.PendingOrdersCount = kpis.Value.PendingOrdersCount;
+        }
 
-        if (!string.IsNullOrEmpty(search))
-            query = query.Where(o => o.OrderNumber.Contains(search) || (o.Customer != null && o.Customer.Name.Contains(search)));
+        var result = await _mediator.SendAsync(
+            new GetOrdersQuery(StoreId, search, status, dateRange, page, PageSize),
+            HttpContext.RequestAborted);
 
-        if (!string.IsNullOrEmpty(status) && status != "all")
-            query = query.Where(o => o.Status == status.ToLower());
+        if (!result.IsSuccess)
+        {
+            AddErrors(result);
+            TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
+        }
 
-        var kpis = await _mediator.Send(new GetDashboardKpisQuery(StoreId));
-        ViewBag.TodayRevenue = kpis.TodayRevenue;
-        ViewBag.TodayOrdersCount = kpis.TodayOrdersCount;
-        ViewBag.PendingOrdersCount = kpis.PendingOrdersCount;
+        var pageResult = result.IsSuccess
+            ? result.Value
+            : new SellWise.Application.Common.Models.PagedResult<OrderListItemDto>(
+                Array.Empty<OrderListItemDto>(), 0, page, PageSize);
 
-        int totalItems = await query.CountAsync();
-
-        var orders = await query
-            .OrderByDescending(o => o.OrderDate)
-            .Skip((page - 1) * PageSize)
-            .Take(PageSize)
-            .Select(o => new OrderViewModel
-            {
-                Id = o.Id,
-                OrderNumber = o.OrderNumber,
-                CustomerName = o.Customer != null ? o.Customer.Name : null,
-                CustomerPhone = o.Customer != null ? o.Customer.Phone : null,
-                OrderDate = o.OrderDate,
-                Total = o.Total,
-                Status = o.Status,
-                OrderType = o.OrderType,
-                SalespersonName = o.SalespersonName
-            })
-            .ToListAsync();
-
-        ViewData["CurrentPage"] = page;
-        ViewData["TotalPages"] = (int)Math.Ceiling(totalItems / (double)PageSize);
+        ViewData["CurrentPage"] = pageResult.Page;
+        ViewData["TotalPages"] = pageResult.TotalPages;
         ViewData["Search"] = search;
         ViewData["Status"] = status ?? "all";
         ViewData["DateRange"] = dateRange ?? "all";
-        ViewData["TotalItems"] = totalItems;
+        ViewData["TotalItems"] = pageResult.TotalCount;
 
-        return View(orders);
+        return View(pageResult.Items.Select(item => item.ToViewModel()).ToList());
     }
 
     [HttpGet]
     public async Task<IActionResult> Details(Guid id)
     {
-        var vm = await GetOrderDetailsAsync(id);
-        return vm == null ? RedirectToAction(nameof(Index)) : View(vm);
+        var result = await _mediator.SendAsync(
+            new GetOrderDetailsQuery(StoreId, id), HttpContext.RequestAborted);
+
+        return result.IsSuccess
+            ? View(result.Value.ToViewModel())
+            : RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
     public async Task<IActionResult> Invoice(Guid id)
     {
-        var vm = await GetOrderDetailsAsync(id);
-        return vm == null ? RedirectToAction(nameof(Index)) : View(vm);
+        var result = await _mediator.SendAsync(
+            new GetOrderDetailsQuery(StoreId, id), HttpContext.RequestAborted);
+
+        return result.IsSuccess
+            ? View(result.Value.ToViewModel())
+            : RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
     public async Task<IActionResult> Cancel(Guid id)
     {
-        var error = await _mediator.Send(new ChangeOrderStatusCommand(id, StoreId, "cancelled"));
-        if (error != null) TempData["ErrorMessage"] = error;
-        else TempData["SuccessMessage"] = "Order cancelled successfully.";
+        var result = await _mediator.SendAsync(
+            new ChangeOrderStatusCommand(id, StoreId, "cancelled"),
+            HttpContext.RequestAborted);
+
+        if (result.IsFailure)
+            TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
+        else
+            TempData["SuccessMessage"] = "Order cancelled successfully.";
+
         return RedirectToAction(nameof(Index));
     }
 
     [HttpPost]
     public async Task<IActionResult> ChangeStatus(Guid id, string status)
     {
-        var error = await _mediator.Send(new ChangeOrderStatusCommand(id, StoreId, status));
-        if (error != null) TempData["ErrorMessage"] = error;
-        else TempData["SuccessMessage"] = $"Order status changed to {status}.";
+        var result = await _mediator.SendAsync(
+            new ChangeOrderStatusCommand(id, StoreId, status),
+            HttpContext.RequestAborted);
+
+        if (result.IsFailure)
+            TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
+        else
+            TempData["SuccessMessage"] = $"Order status changed to {status}.";
+
         return RedirectToAction(nameof(Index));
     }
 
     [HttpGet]
     public async Task<IActionResult> Create()
     {
-        return View(await PopulateOrderFormAsync(new OrderFormViewModel { IdempotencyKey = Guid.NewGuid() }));
+        var model = new OrderFormViewModel { IdempotencyKey = Guid.NewGuid() };
+        return View(await PopulateOrderFormAsync(model));
     }
 
     [HttpPost]
@@ -126,82 +124,56 @@ public class OrderController : BaseController
 
         if (ModelState.IsValid)
         {
-            var user = await _userManager.GetUserAsync(User);
-            var salespersonName = !string.IsNullOrWhiteSpace(user?.OwnerName) ? user.OwnerName : user?.UserName;
+            var salesperson = await _mediator.SendAsync(
+                new GetSalespersonNameQuery(UserId!),
+                HttpContext.RequestAborted);
 
-            var error = await _mediator.Send(new CreateOrderCommand(StoreId, model, salespersonName));
-            if (error == null)
+            var command = new CreateOrderCommand(
+                StoreId,
+                model.CustomerId,
+                model.IdempotencyKey,
+                model.OrderType,
+                model.DeliveryCharge,
+                model.Discount,
+                model.Notes,
+                salesperson.IsSuccess ? salesperson.Value : null,
+                model.Items
+                    .Select(i => new OrderLineInput(i.ProductId, i.Quantity))
+                    .ToList(),
+                string.IsNullOrWhiteSpace(model.NewCustomerName)
+                    ? null
+                    : new NewCustomerInput(
+                        model.NewCustomerName!,
+                        model.NewCustomerPhone,
+                        model.NewCustomerAddress));
+
+            var result = await _mediator.SendAsync(command, HttpContext.RequestAborted);
+            if (result.IsSuccess)
                 return RedirectToAction(nameof(Index));
 
-            ModelState.AddModelError("", error);
+            AddErrors(result);
         }
 
         return View(await PopulateOrderFormAsync(model));
     }
 
-    private async Task<OrderDetailsViewModel?> GetOrderDetailsAsync(Guid id)
-    {
-        var order = await Db.Orders
-            .Include(o => o.Store)
-            .Include(o => o.Customer)
-            .Include(o => o.Items)
-            .FirstOrDefaultAsync(o => o.Id == id && o.StoreId == StoreId);
-
-        if (order == null) return null;
-
-        return new OrderDetailsViewModel
-        {
-            Id = order.Id,
-            OrderNumber = order.OrderNumber,
-            Status = order.Status,
-            OrderType = order.OrderType,
-            SalespersonName = order.SalespersonName,
-            OrderDate = order.OrderDate,
-            Total = order.Total,
-            DeliveryCharge = order.DeliveryCharge,
-            Discount = order.Discount,
-            Notes = order.Notes,
-            CustomerName = order.Customer?.Name,
-            CustomerPhone = order.Customer?.Phone,
-            CustomerEmail = order.Customer?.Email,
-            CustomerAddress = order.Customer?.Address,
-            StoreName = order.Store.Name,
-            Currency = order.Store.Currency,
-            Items = order.Items.Select(i => new OrderDetailItemViewModel
-            {
-                ProductName = i.ProductName,
-                Quantity = i.Quantity,
-                UnitPrice = i.UnitPrice,
-                LineTotal = i.Quantity * i.UnitPrice
-            }).ToList()
-        };
-    }
-
     /// <summary>The POS screen is a client-side app; products and customers are embedded as JSON.</summary>
     private async Task<OrderFormViewModel> PopulateOrderFormAsync(OrderFormViewModel model)
     {
-        var products = await Db.Products
-            .AsNoTracking()
-            .Where(p => p.StoreId == StoreId && p.IsActive)
-            .Select(p => new
-            {
-                id = p.Id,
-                name = p.Name,
-                sku = p.Sku,
-                category = p.Category ?? "Uncategorized",
-                sellingPrice = p.SellingPrice,
-                stockQuantity = p.StockQuantity
-            })
-            .ToListAsync();
+        var result = await _mediator.SendAsync(
+            new GetOrderFormDataQuery(StoreId), HttpContext.RequestAborted);
 
-        var customers = await Db.Customers
-            .AsNoTracking()
-            .Where(c => c.StoreId == StoreId)
-            .Select(c => new { id = c.Id, name = c.Name, phone = c.Phone })
-            .ToListAsync();
+        if (result.IsSuccess)
+        {
+            model.ProductsJson = JsonSerializer.Serialize(result.Value.Products, JsonOptions);
+            model.CustomersJson = JsonSerializer.Serialize(result.Value.Customers, JsonOptions);
+        }
+        else
+        {
+            model.ProductsJson = "[]";
+            model.CustomersJson = "[]";
+        }
 
-        model.ProductsJson = System.Text.Json.JsonSerializer.Serialize(products);
-        model.CustomersJson = System.Text.Json.JsonSerializer.Serialize(customers);
         return model;
     }
 }

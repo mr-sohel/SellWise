@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/.vs
+.git
+.github
+SellWise.Tests
+docs
+main.tex
+README.md
+AGENTS.md
+CLAUDE.md

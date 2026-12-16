@@ -1,7 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using SellWise.Web.Data;
-using SellWise.Web.Models;
+using SellWise.Domain.Entities;
+using SellWise.Infrastructure.Persistence;
 
 namespace SellWise.Tests.Unit;
 

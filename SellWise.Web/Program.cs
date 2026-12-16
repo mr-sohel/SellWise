@@ -1,15 +1,10 @@
-using MediatR;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Serilog;
-using SellWise.Web.Application.Common;
-using SellWise.Web.Data;
-using SellWise.Web.Data.Repositories;
+using SellWise.Application;
+using SellWise.Infrastructure;
+using SellWise.Infrastructure.Persistence;
 using SellWise.Web.Infrastructure;
-using SellWise.Web.Models;
-using SellWise.Web.Services;
 
 // Bootstrap logger so failures before the host is built are still captured.
 Log.Logger = new LoggerConfiguration()
@@ -29,25 +24,8 @@ try
         .Enrich.WithProperty("Application", "SellWise")
         .WriteTo.Console());
 
-    QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
-
-    builder.Services.AddDbContext<AppDbContext>(opt =>
-        opt.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
-
-    builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
-        {
-            options.Lockout.MaxFailedAccessAttempts = 5;
-            options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-        })
-        .AddEntityFrameworkStores<AppDbContext>();
-
-    builder.Services.ConfigureApplicationCookie(options =>
-    {
-        options.LoginPath = "/Auth/Login";
-        options.ExpireTimeSpan = TimeSpan.FromDays(7);
-        options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Lax;
-    });
+    builder.Services.AddApplication();
+    builder.Services.AddInfrastructure(builder.Configuration);
 
     // In Docker, keep the key ring on a volume so restarts don't log everyone out.
     var keysPath = builder.Configuration["DataProtection:KeysPath"];
@@ -66,20 +44,6 @@ try
     builder.Services.AddSellWiseRateLimiting(builder.Configuration);
     builder.Services.AddSession();
     builder.Services.AddControllersWithViews();
-
-    // CQRS + Mediator: controllers send commands/queries (Application/Features); handlers
-    // delegate to the existing services, which keep the business and concurrency rules.
-    builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(Program).Assembly));
-    builder.Services.AddTransient(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
-
-    builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
-    builder.Services.AddScoped<DemoSeederService>();
-    builder.Services.AddScoped<IOrderService, OrderService>();
-    builder.Services.AddScoped<IAlertService, AlertService>();
-    builder.Services.AddScoped<IProductService, ProductService>();
-    builder.Services.AddScoped<ICustomerService, CustomerService>();
-    builder.Services.AddScoped<ISalesReportService, SalesReportService>();
-    builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
 
     var app = builder.Build();
 

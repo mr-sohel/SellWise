@@ -1,19 +1,24 @@
-using SellWise.Web.Services;
-using SellWise.Web.ViewModels.Product;
+using SellWise.Application.Features.Products;
+using SellWise.Application.Features.Products.Commands;
+using SellWise.Domain.Products;
+using SellWise.Infrastructure.Persistence;
 
 namespace SellWise.Tests.Unit;
 
-public class ProductServiceTests : IDisposable
+public class ProductCommandHandlerTests : IDisposable
 {
     private readonly TestDb _db = new();
 
     public void Dispose() => _db.Dispose();
 
-    private static ProductFormViewModel EditForm(Guid id, int version, decimal price) => new()
-    {
-        Id = id, Version = version, Name = "Widget", Category = "General",
-        CostPrice = 10, SellingPrice = price, LowStockThreshold = 5, Unit = "pcs"
-    };
+    private UpdateProductCommandHandler UpdateHandler() =>
+        new(new UnitOfWork(_db.CreateContext()));
+
+    private RestockProductCommandHandler RestockHandler() =>
+        new(new UnitOfWork(_db.CreateContext()));
+
+    private static ProductDetailsData Details(decimal price) => new(
+        "Widget", null, "General", 10m, price, 5, "pcs");
 
     [Fact]
     public async Task Update_WithAStaleVersion_ReportsAConflictInsteadOfOverwriting()
@@ -22,11 +27,13 @@ public class ProductServiceTests : IDisposable
         var product = _db.AddProduct(store.Id, stock: 5);
 
         // Two owners open the edit form at version 0; the first one saves.
-        var first = await new ProductService(_db.CreateContext()).UpdateProductAsync(store.Id, product.Id, EditForm(product.Id, 0, 150m));
-        var second = await new ProductService(_db.CreateContext()).UpdateProductAsync(store.Id, product.Id, EditForm(product.Id, 0, 999m));
+        var first = await UpdateHandler().HandleAsync(
+            new UpdateProductCommand(store.Id, product.Id, 0, Details(150m)), CancellationToken.None);
+        var second = await UpdateHandler().HandleAsync(
+            new UpdateProductCommand(store.Id, product.Id, 0, Details(999m)), CancellationToken.None);
 
-        Assert.Equal(UpdateResult.Updated, first);
-        Assert.Equal(UpdateResult.Conflict, second);
+        Assert.Equal(UpdateOutcome.Updated, first.Value);
+        Assert.Equal(UpdateOutcome.Conflict, second.Value);
         using var ctx = _db.CreateContext();
         Assert.Equal(150m, ctx.Products.Single().SellingPrice);
     }
@@ -36,27 +43,29 @@ public class ProductServiceTests : IDisposable
     {
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5);
-        var service = new ProductService(_db.CreateContext());
-        await service.RestockProductAsync(store.Id, product.Id, 3);   // stock changes, version doesn't
+        await RestockHandler().HandleAsync(
+            new RestockProductCommand(store.Id, product.Id, 3), CancellationToken.None);   // stock changes, version doesn't
 
-        var result = await new ProductService(_db.CreateContext()).UpdateProductAsync(store.Id, product.Id, EditForm(product.Id, 0, 150m));
+        var result = await UpdateHandler().HandleAsync(
+            new UpdateProductCommand(store.Id, product.Id, 0, Details(150m)), CancellationToken.None);
 
-        Assert.Equal(UpdateResult.Updated, result);
+        Assert.Equal(UpdateOutcome.Updated, result.Value);
         Assert.Equal(8, _db.StockOf(product.Id));
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-5)]
-    [InlineData(ProductService.MaxRestockQuantity + 1)]
+    [InlineData(ProductLimits.MaxRestockQuantity + 1)]
     public async Task Restock_RejectsOutOfRangeQuantities(int quantity)
     {
         var store = _db.AddStore();
         var product = _db.AddProduct(store.Id, stock: 5);
 
-        var result = await new ProductService(_db.CreateContext()).RestockProductAsync(store.Id, product.Id, quantity);
+        var result = await RestockHandler().HandleAsync(
+            new RestockProductCommand(store.Id, product.Id, quantity), CancellationToken.None);
 
-        Assert.False(result.Success);
+        Assert.True(result.IsFailure);
         Assert.Equal(5, _db.StockOf(product.Id));
     }
 
@@ -64,11 +73,12 @@ public class ProductServiceTests : IDisposable
     public async Task Restock_CannotPushStockPastTheCap()
     {
         var store = _db.AddStore();
-        var product = _db.AddProduct(store.Id, stock: ProductService.MaxStock - 10);
+        var product = _db.AddProduct(store.Id, stock: ProductLimits.MaxStock - 10);
 
-        var result = await new ProductService(_db.CreateContext()).RestockProductAsync(store.Id, product.Id, 50);
+        var result = await RestockHandler().HandleAsync(
+            new RestockProductCommand(store.Id, product.Id, 50), CancellationToken.None);
 
-        Assert.False(result.Success);
-        Assert.Equal(ProductService.MaxStock - 10, _db.StockOf(product.Id));
+        Assert.True(result.IsFailure);
+        Assert.Equal(ProductLimits.MaxStock - 10, _db.StockOf(product.Id));
     }
 }

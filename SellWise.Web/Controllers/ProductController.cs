@@ -1,10 +1,10 @@
-using MediatR;
+using Cortex.Mediator;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using SellWise.Web.Application.Products;
+using SellWise.Application.Features.Products;
+using SellWise.Application.Features.Products.Commands;
+using SellWise.Application.Features.Products.Queries;
 using SellWise.Web.Authorization;
-using SellWise.Web.Data;
-using SellWise.Web.Services;
+using SellWise.Web.Mapping;
 using SellWise.Web.ViewModels.Product;
 
 namespace SellWise.Web.Controllers;
@@ -12,47 +12,35 @@ namespace SellWise.Web.Controllers;
 public class ProductController : BaseController
 {
     private const int PageSize = 20;
-    private readonly IProductService _productService;
     private readonly IMediator _mediator;
 
-    public ProductController(AppDbContext db, IProductService productService, IMediator mediator) : base(db)
-    {
-        _productService = productService;
-        _mediator = mediator;
-    }
+    public ProductController(IMediator mediator) : base(mediator) => _mediator = mediator;
 
     public async Task<IActionResult> Index(string search, int page = 1)
     {
         page = Math.Max(1, page);
-        var query = Db.Products.Where(p => p.StoreId == StoreId && p.IsActive);
 
-        if (!string.IsNullOrEmpty(search))
-            query = query.Where(p => p.Name.Contains(search) || (p.Sku != null && p.Sku.Contains(search)));
+        var result = await _mediator.SendAsync(
+            new GetProductsQuery(StoreId, search, page, PageSize),
+            HttpContext.RequestAborted);
 
-        int totalItems = await query.CountAsync();
+        if (!result.IsSuccess)
+        {
+            AddErrors(result);
+            TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
+        }
 
-        var products = await query
-            .OrderByDescending(p => p.CreatedAt)
-            .Skip((page - 1) * PageSize)
-            .Take(PageSize)
-            .Select(p => new ProductViewModel
-            {
-                Id = p.Id,
-                Name = p.Name,
-                Sku = p.Sku,
-                SellingPrice = p.SellingPrice,
-                StockQuantity = p.StockQuantity,
-                LowStockThreshold = p.LowStockThreshold,
-                Unit = p.Unit
-            })
-            .ToListAsync();
+        var pageResult = result.IsSuccess
+            ? result.Value
+            : new SellWise.Application.Common.Models.PagedResult<ProductListItemDto>(
+                Array.Empty<ProductListItemDto>(), 0, page, PageSize);
 
-        ViewData["CurrentPage"] = page;
-        ViewData["TotalPages"] = (int)Math.Ceiling(totalItems / (double)PageSize);
+        ViewData["CurrentPage"] = pageResult.Page;
+        ViewData["TotalPages"] = pageResult.TotalPages;
         ViewData["Search"] = search;
-        ViewData["TotalItems"] = totalItems;
+        ViewData["TotalItems"] = pageResult.TotalCount;
 
-        return View(products);
+        return View(pageResult.Items.Select(item => item.ToViewModel()).ToList());
     }
 
     [HttpGet, OwnerOnly]
@@ -64,30 +52,26 @@ public class ProductController : BaseController
         if (!ModelState.IsValid)
             return View(model);
 
-        await _productService.CreateProductAsync(StoreId, model);
-        return RedirectToAction(nameof(Index));
+        var result = await _mediator.SendAsync(
+            new CreateProductCommand(StoreId, ToDetails(model), model.StockQuantity),
+            HttpContext.RequestAborted);
+
+        if (result.IsSuccess)
+            return RedirectToAction(nameof(Index));
+
+        AddErrors(result);
+        return View(model);
     }
 
     [HttpGet, OwnerOnly]
     public async Task<IActionResult> Edit(Guid id)
     {
-        var product = await Db.Products.FirstOrDefaultAsync(p => p.Id == id && p.StoreId == StoreId);
-        if (product == null)
-            return NotFound();
+        var result = await _mediator.SendAsync(
+            new GetProductForEditQuery(StoreId, id), HttpContext.RequestAborted);
 
-        return View(new ProductFormViewModel
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Sku = product.Sku,
-            Category = product.Category,
-            CostPrice = product.CostPrice,
-            SellingPrice = product.SellingPrice,
-            StockQuantity = product.StockQuantity,
-            LowStockThreshold = product.LowStockThreshold,
-            Unit = product.Unit,
-            Version = product.Version
-        });
+        return result.IsSuccess
+            ? View(result.Value.ToFormViewModel())
+            : NotFound();
     }
 
     [HttpPost, OwnerOnly]
@@ -99,33 +83,68 @@ public class ProductController : BaseController
         if (!ModelState.IsValid)
             return View(model);
 
-        switch (await _productService.UpdateProductAsync(StoreId, id, model))
+        var result = await _mediator.SendAsync(
+            new UpdateProductCommand(StoreId, id, model.Version, ToDetails(model)),
+            HttpContext.RequestAborted);
+
+        if (!result.IsSuccess)
         {
-            case UpdateResult.NotFound:
-                return NotFound();
-            case UpdateResult.Conflict:
-                ModelState.AddModelError(string.Empty,
-                    "Someone else saved this product while you were editing. Reload the page to see their changes, then edit again.");
-                return View(model);
-            default:
-                return RedirectToAction(nameof(Index));
+            AddErrors(result);
+            return View(model);
         }
+
+        return result.Value switch
+        {
+            UpdateOutcome.NotFound => NotFound(),
+            UpdateOutcome.Conflict => ConflictView(model),
+            _ => RedirectToAction(nameof(Index))
+        };
     }
 
     [HttpPost, OwnerOnly]
     public async Task<IActionResult> Delete(Guid id)
     {
-        await _productService.DeleteProductAsync(StoreId, id);
+        await _mediator.SendAsync(
+            new DeleteProductCommand(StoreId, id), HttpContext.RequestAborted);
+
         return RedirectToAction(nameof(Index));
     }
 
     [HttpPost, OwnerOnly]
     public async Task<IActionResult> Restock(Guid productId, int quantity)
     {
-        var result = await _mediator.Send(new RestockProductCommand(StoreId, productId, quantity));
-        if (!result.Success)
-            return BadRequest(new { success = false, message = result.Message });
+        var result = await _mediator.SendAsync(
+            new RestockProductCommand(StoreId, productId, quantity),
+            HttpContext.RequestAborted);
 
-        return Json(new { success = true, productId, newStock = result.NewStock, message = result.Message });
+        if (!result.IsSuccess)
+        {
+            var message = result.Errors.FirstOrDefault()?.Message ?? "Restock failed.";
+            return BadRequest(new { success = false, message });
+        }
+
+        return Json(new
+        {
+            success = true,
+            productId,
+            newStock = result.Value.NewStock,
+            message = result.Value.Message
+        });
     }
+
+    private IActionResult ConflictView(ProductFormViewModel model)
+    {
+        ModelState.AddModelError(string.Empty,
+            "Someone else saved this product while you were editing. Reload the page to see their changes, then edit again.");
+        return View(model);
+    }
+
+    private static ProductDetailsData ToDetails(ProductFormViewModel model) => new(
+        model.Name ?? string.Empty,
+        model.Sku,
+        model.Category,
+        model.CostPrice,
+        model.SellingPrice,
+        model.LowStockThreshold,
+        model.Unit ?? "pcs");
 }

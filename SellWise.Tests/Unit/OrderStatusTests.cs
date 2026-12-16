@@ -1,4 +1,4 @@
-using SellWise.Web.Models;
+using SellWise.Domain.Orders;
 
 namespace SellWise.Tests.Unit;
 

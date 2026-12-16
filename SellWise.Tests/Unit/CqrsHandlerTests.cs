@@ -1,135 +1,79 @@
-using Microsoft.Extensions.Logging.Abstractions;
-using SellWise.Web.Application.Common;
-using SellWise.Web.Application.Orders;
-using SellWise.Web.Application.Products;
-using SellWise.Web.Services;
-using SellWise.Web.ViewModels.Order;
-using SellWise.Web.ViewModels.Product;
+using SellWise.Application.Common.Models;
+using SellWise.Application.Features.Orders;
+using SellWise.Application.Features.Orders.Commands;
+using SellWise.Application.Features.Products.Commands;
 
 namespace SellWise.Tests.Unit;
 
 /// <summary>
-/// The CQRS handlers are thin by design — the business rules stay in the services (covered by
-/// OrderServiceTests/ProductServiceTests). These tests pin the delegation contract: the right
-/// service method is called with the command's values, and its result is returned unchanged.
+/// Pins the Result contract and the FluentValidation rules that guard the commands.
+/// The handlers themselves are covered by OrderCommandHandlerTests / ProductCommandHandlerTests.
 /// </summary>
-public class CqrsHandlerTests
+public class ResultAndValidatorTests
 {
-    private sealed class StubOrderService : IOrderService
+    [Fact]
+    public void Result_Success_HasNoErrors()
     {
-        public string? CreateError { get; set; }
-        public string? StatusError { get; set; }
-        public (Guid StoreId, OrderFormViewModel Model, string? Salesperson)? Created { get; private set; }
-        public (Guid OrderId, Guid StoreId, string Status)? StatusChange { get; private set; }
+        var result = Result.Success();
 
-        public Task<string?> CreateOrderAsync(Guid storeId, OrderFormViewModel model, string? salespersonName = null)
-        {
-            Created = (storeId, model, salespersonName);
-            return Task.FromResult(CreateError);
-        }
-
-        public Task<string?> ChangeOrderStatusAsync(Guid orderId, Guid storeId, string newStatus)
-        {
-            StatusChange = (orderId, storeId, newStatus);
-            return Task.FromResult(StatusError);
-        }
-
-        public Task<(decimal TodayRevenue, int TodayOrdersCount, int PendingOrdersCount)> GetDashboardKpisAsync(Guid storeId) =>
-            Task.FromResult((123m, 4, 2));
-    }
-
-    private sealed class StubProductService : IProductService
-    {
-        public (Guid StoreId, Guid ProductId, int Quantity)? Restock { get; private set; }
-
-        public Task CreateProductAsync(Guid storeId, ProductFormViewModel model) => Task.CompletedTask;
-        public Task<UpdateResult> UpdateProductAsync(Guid storeId, Guid id, ProductFormViewModel model) => Task.FromResult(UpdateResult.Updated);
-        public Task DeleteProductAsync(Guid storeId, Guid id) => Task.CompletedTask;
-
-        public Task<(bool Success, int NewStock, string Message)> RestockProductAsync(Guid storeId, Guid productId, int quantity)
-        {
-            Restock = (storeId, productId, quantity);
-            return Task.FromResult((true, 42, "Added 5 pcs. New stock: 42 pcs."));
-        }
+        Assert.True(result.IsSuccess);
+        Assert.Empty(result.Errors);
     }
 
     [Fact]
-    public async Task CreateOrderCommand_DelegatesToOrderService_AndReturnsItsError()
+    public void Result_Failure_CarriesTheError()
     {
-        var stub = new StubOrderService { CreateError = "Insufficient stock for Widget." };
-        var handler = new CreateOrderCommandHandler(stub);
-        var storeId = Guid.NewGuid();
-        var model = new OrderFormViewModel();
+        var error = Error.Validation("Nope");
+        var result = Result.Failure(error);
 
-        var error = await handler.Handle(new CreateOrderCommand(storeId, model, "Rahim"), CancellationToken.None);
-
-        Assert.Equal("Insufficient stock for Widget.", error);
-        Assert.Equal(storeId, stub.Created!.Value.StoreId);
-        Assert.Same(model, stub.Created!.Value.Model);
-        Assert.Equal("Rahim", stub.Created!.Value.Salesperson);
+        Assert.True(result.IsFailure);
+        Assert.Same(error, result.Errors[0]);
     }
 
     [Fact]
-    public async Task ChangeOrderStatusCommand_DelegatesToOrderService()
+    public void ResultOfT_ValueThrowsOnFailure()
     {
-        var stub = new StubOrderService();
-        var handler = new ChangeOrderStatusCommandHandler(stub);
-        var orderId = Guid.NewGuid();
-        var storeId = Guid.NewGuid();
+        var result = Result<int>.Failure(Error.NotFound("missing"));
 
-        var error = await handler.Handle(new ChangeOrderStatusCommand(orderId, storeId, "cancelled"), CancellationToken.None);
-
-        Assert.Null(error);
-        Assert.Equal((orderId, storeId, "cancelled"), stub.StatusChange);
+        Assert.True(result.IsFailure);
+        Assert.Throws<InvalidOperationException>(() => result.Value);
     }
 
     [Fact]
-    public async Task GetDashboardKpisQuery_MapsTheServiceTuple()
+    public async Task CreateOrderValidator_RejectsAnEmptyCart()
     {
-        var handler = new GetDashboardKpisQueryHandler(new StubOrderService());
+        var command = new CreateOrderCommand(
+            Guid.NewGuid(), null, null, "offline", 0, 0, null, null,
+            Array.Empty<OrderLineInput>(), null);
 
-        var kpis = await handler.Handle(new GetDashboardKpisQuery(Guid.NewGuid()), CancellationToken.None);
+        var result = await new CreateOrderCommandValidator().ValidateAsync(command);
 
-        Assert.Equal(new DashboardKpis(123m, 4, 2), kpis);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.ErrorMessage == "Please add at least one product to the order.");
     }
 
     [Fact]
-    public async Task RestockProductCommand_DelegatesToProductService_AndMapsTheResult()
+    public async Task CreateOrderValidator_RejectsNonPositiveQuantities()
     {
-        var stub = new StubProductService();
-        var handler = new RestockProductCommandHandler(stub);
-        var storeId = Guid.NewGuid();
-        var productId = Guid.NewGuid();
+        var command = new CreateOrderCommand(
+            Guid.NewGuid(), null, null, "offline", 0, 0, null, null,
+            new[] { new OrderLineInput(Guid.NewGuid(), 0) }, null);
 
-        var result = await handler.Handle(new RestockProductCommand(storeId, productId, 5), CancellationToken.None);
+        var result = await new CreateOrderCommandValidator().ValidateAsync(command);
 
-        Assert.Equal(new RestockResult(true, 42, "Added 5 pcs. New stock: 42 pcs."), result);
-        Assert.Equal((storeId, productId, 5), stub.Restock);
+        Assert.False(result.IsValid);
     }
 
-    [Fact]
-    public async Task LoggingBehavior_CallsNext_AndReturnsItsResponse()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(100_001)]
+    public async Task RestockValidator_RejectsOutOfRangeQuantities(int quantity)
     {
-        var behavior = new LoggingBehavior<CreateOrderCommand, string?>(NullLogger<LoggingBehavior<CreateOrderCommand, string?>>.Instance);
-        var called = false;
+        var command = new RestockProductCommand(Guid.NewGuid(), Guid.NewGuid(), quantity);
 
-        var response = await behavior.Handle(
-            new CreateOrderCommand(Guid.NewGuid(), new OrderFormViewModel(), null),
-            _ => { called = true; return Task.FromResult<string?>("ok"); },
-            CancellationToken.None);
+        var result = await new RestockProductCommandValidator().ValidateAsync(command);
 
-        Assert.True(called);
-        Assert.Equal("ok", response);
-    }
-
-    [Fact]
-    public async Task LoggingBehavior_PropagatesExceptions()
-    {
-        var behavior = new LoggingBehavior<CreateOrderCommand, string?>(NullLogger<LoggingBehavior<CreateOrderCommand, string?>>.Instance);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => behavior.Handle(
-            new CreateOrderCommand(Guid.NewGuid(), new OrderFormViewModel(), null),
-            _ => throw new InvalidOperationException("boom"),
-            CancellationToken.None));
+        Assert.False(result.IsValid);
     }
 }

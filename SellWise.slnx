@@ -1,4 +1,7 @@
 <Solution>
+  <Project Path="SellWise.Domain/SellWise.Domain.csproj" />
+  <Project Path="SellWise.Application/SellWise.Application.csproj" />
+  <Project Path="SellWise.Infrastructure/SellWise.Infrastructure.csproj" />
   <Project Path="SellWise.Web/SellWise.Web.csproj" />
   <Project Path="SellWise.Tests/SellWise.Tests.csproj" />
 </Solution>
