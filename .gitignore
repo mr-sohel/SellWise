@@ -1,49 +1,46 @@
-# =========================
-# .NET Core & ASP.NET MVC
-# =========================
-**/bin/
-**/obj/
-*.user
-*.userosscache
-*.sln.docstates
-*.slnx.user
-*.suo
-.vs/
-appsettings.Development.json
+# Build output
+**/bin
+**/obj
 
-# =========================
-# OS & IDEs
-# =========================
-**/.DS_Store
-**/Thumbs.db
-**/Desktop.ini
-**/.vscode/
-**/.idea/
-**/.claude/
-**/*.swp
+# IDE / editor
+**/.vs
+**/.vscode
+**/.idea
+**/*.user
+**/*.suo
+**/*.userosscache
+**/*.sln.docstates
+**/*.slnx.user
 
-# =========================
-# Logs, Secrets & Envs
-# =========================
+# Secrets and local configuration
 **/.env
 **/.env.*
+!**/.env.example
+**/appsettings.Development.json
+
+# Logs and runtime artifacts
+**/Logs/*
 **/logs/
 **/*.log
 **/*.pid
+**/.verify/
 
-**/Screen/
+# Test and coverage output
+**/TestResults/
+**/coverage/
 
-# =========================
-# Images & Diagrams (documentation assets)
-# =========================
-**/images/
-**/diagrams/
-**/safe_diagrams/
-*.drawio
+# Python
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
 
-# =========================
-# Temporary & Backup Files
-# =========================
+# OS noise
+**/.DS_Store
+**/Thumbs.db
+**/Desktop.ini
+
+# Temporary and backup files
+**/*.swp
 *.tmp
 *.bak
 *.old
@@ -51,18 +48,17 @@ appsettings.Development.json
 *.cache
 *.lock
 
-# =========================
-# Docker Volumes (local data)
-# =========================
+# Local SQL Server files
 *.mdf
 *.ldf
-**/.claude
-**/.agents
-**/graphify-out.env
 
 # Local AI assistant notes (kept out of the repo)
 CLAUDE.md
+**/.claude/
+**/.agents/
+**/graphify-out.env
 
 # Personal resume (contains contact details)
+main.tex
 Fresher_SWE_SingleColumn_Resume/
 Fresher_SWE_SingleColumn_Resume.zip

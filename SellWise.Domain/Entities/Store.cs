@@ -1,7 +1,8 @@
+using SellWise.Domain.Contracts;
+
 namespace SellWise.Domain.Entities;
 
-public class Store
-{
+public class Store : IAggregateRoot<Guid> {
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = string.Empty;
     public string Currency { get; set; } = "BDT";

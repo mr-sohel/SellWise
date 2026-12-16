@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Cortex.Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -6,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using SellWise.Application.Common.Models;
 using SellWise.Application.Features.Stores.Queries;
 using SellWise.Web.Authorization;
+using System.Security.Claims;
 
 namespace SellWise.Web.Controllers;
 
@@ -17,8 +17,7 @@ namespace SellWise.Web.Controllers;
 /// </summary>
 [Authorize]
 [AutoValidateAntiforgeryToken]
-public abstract class BaseController : Controller
-{
+public abstract class BaseController : Controller, IAsyncResultFilter {
     public const string ActiveStoreSessionKey = "ActiveStoreId";
 
     private readonly IMediator _mediator;
@@ -30,17 +29,15 @@ public abstract class BaseController : Controller
 
     protected string? UserId { get; private set; }
 
-    protected string Role { get; private set; } = StoreRoles.Staff;
+    protected string Role { get; private set; } = SellWise.Domain.Security.StoreRoles.Staff;
 
-    protected bool IsOwner => Role == StoreRoles.Owner;
+    protected bool IsOwner => Role == SellWise.Domain.Security.StoreRoles.Owner;
 
     public override async Task OnActionExecutionAsync(
         ActionExecutingContext context,
-        ActionExecutionDelegate next)
-    {
+        ActionExecutionDelegate next) {
         UserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (UserId == null)
-        {
+        if (UserId == null) {
             context.Result = RedirectToAction("Login", "Auth");
             return;
         }
@@ -50,13 +47,12 @@ public abstract class BaseController : Controller
             ? sessionStoreId
             : null;
 
-        var resolved = await _mediator.SendAsync(
+        var resolved = await _mediator.QueryAsync(
             new ResolveActiveStoreQuery(UserId, preferredStoreId),
             HttpContext.RequestAborted);
 
         var active = resolved.IsSuccess ? resolved.Value : null;
-        if (active == null)
-        {
+        if (active == null) {
             HttpContext.Session.Remove(ActiveStoreSessionKey);
             context.Result = RedirectToAction("Login", "Auth");
             return;
@@ -69,8 +65,7 @@ public abstract class BaseController : Controller
         if (!string.Equals(
                 HttpContext.Session.GetString(ActiveStoreSessionKey),
                 StoreId.ToString(),
-                StringComparison.Ordinal))
-        {
+                StringComparison.Ordinal)) {
             HttpContext.Session.SetString(ActiveStoreSessionKey, StoreId.ToString());
         }
 
@@ -81,8 +76,7 @@ public abstract class BaseController : Controller
             .OfType<OwnerOnlyAttribute>()
             .Any();
 
-        if (ownerOnly && !IsOwner)
-        {
+        if (ownerOnly && !IsOwner) {
             context.Result = IsAjaxRequest()
                 ? StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = "Only the store owner can do this." })
                 : DenyAndRedirect();
@@ -92,36 +86,31 @@ public abstract class BaseController : Controller
         await base.OnActionExecutionAsync(context, next);
     }
 
-    public override async Task OnResultExecutionAsync(
+    public async Task OnResultExecutionAsync(
         ResultExecutingContext context,
-        ResultExecutionDelegate next)
-    {
+        ResultExecutionDelegate next) {
         // The shared layout needs the store switcher and unread-alert badge, but redirects and
         // JSON responses should not pay for those queries.
-        if (context.Result is ViewResult && UserId != null)
-        {
-            var layout = await _mediator.SendAsync(
+        if (context.Result is ViewResult && UserId != null) {
+            var layout = await _mediator.QueryAsync(
                 new GetLayoutContextQuery(UserId, StoreId),
                 context.HttpContext.RequestAborted);
 
-            if (layout.IsSuccess)
-            {
+            if (layout.IsSuccess) {
                 ViewData["LayoutStores"] = layout.Value.Stores;
                 ViewData["UnreadAlerts"] = layout.Value.UnreadAlertCount;
             }
         }
 
-        await base.OnResultExecutionAsync(context, next);
+        await next();
     }
 
-    protected void AddErrors(Result result)
-    {
+    protected void AddErrors(Result result) {
         foreach (var error in result.Errors)
             ModelState.AddModelError(error.PropertyName ?? string.Empty, error.Message);
     }
 
-    protected void AddErrors<T>(Result<T> result)
-    {
+    protected void AddErrors<T>(Result<T> result) {
         foreach (var error in result.Errors)
             ModelState.AddModelError(error.PropertyName ?? string.Empty, error.Message);
     }
@@ -129,8 +118,7 @@ public abstract class BaseController : Controller
     private bool IsAjaxRequest() =>
         Request.Headers.XRequestedWith == "XMLHttpRequest";
 
-    private IActionResult DenyAndRedirect()
-    {
+    private IActionResult DenyAndRedirect() {
         TempData["ErrorMessage"] = "Only the store owner can access that page.";
         return RedirectToAction("Index", "Order");
     }

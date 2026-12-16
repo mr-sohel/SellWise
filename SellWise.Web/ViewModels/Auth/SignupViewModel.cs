@@ -2,8 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SellWise.Web.ViewModels.Auth;
 
-public class SignupViewModel
-{
+public class SignupViewModel {
     [Required]
     [EmailAddress]
     public string? Email { get; set; } = string.Empty;
@@ -19,10 +18,12 @@ public class SignupViewModel
     public string? ConfirmPassword { get; set; } = string.Empty;
 
     [Required]
+    [StringLength(100)]
     [Display(Name = "Store Name")]
     public string? StoreName { get; set; } = string.Empty;
 
     [Required]
+    [StringLength(100)]
     [Display(Name = "Owner Name")]
     public string? OwnerName { get; set; } = string.Empty;
 

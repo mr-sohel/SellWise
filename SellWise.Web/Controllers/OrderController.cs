@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Cortex.Mediator;
 using Microsoft.AspNetCore.Mvc;
 using SellWise.Application.Features.Orders;
@@ -6,11 +5,11 @@ using SellWise.Application.Features.Orders.Commands;
 using SellWise.Application.Features.Orders.Queries;
 using SellWise.Web.Mapping;
 using SellWise.Web.ViewModels.Order;
+using System.Text.Json;
 
 namespace SellWise.Web.Controllers;
 
-public class OrderController : BaseController
-{
+public class OrderController : BaseController {
     private const int PageSize = 20;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -18,26 +17,23 @@ public class OrderController : BaseController
 
     public OrderController(IMediator mediator) : base(mediator) => _mediator = mediator;
 
-    public async Task<IActionResult> Index(string search, string status, string dateRange, int page = 1)
-    {
+    public async Task<IActionResult> Index(string search, string status, string dateRange, int page = 1) {
         page = Math.Max(1, page);
 
-        var kpis = await _mediator.SendAsync(
+        var kpis = await _mediator.QueryAsync(
             new GetDashboardKpisQuery(StoreId), HttpContext.RequestAborted);
 
-        if (kpis.IsSuccess)
-        {
+        if (kpis.IsSuccess) {
             ViewBag.TodayRevenue = kpis.Value.TodayRevenue;
             ViewBag.TodayOrdersCount = kpis.Value.TodayOrdersCount;
             ViewBag.PendingOrdersCount = kpis.Value.PendingOrdersCount;
         }
 
-        var result = await _mediator.SendAsync(
+        var result = await _mediator.QueryAsync(
             new GetOrdersQuery(StoreId, search, status, dateRange, page, PageSize),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
         }
@@ -58,9 +54,8 @@ public class OrderController : BaseController
     }
 
     [HttpGet]
-    public async Task<IActionResult> Details(Guid id)
-    {
-        var result = await _mediator.SendAsync(
+    public async Task<IActionResult> Details(Guid id) {
+        var result = await _mediator.QueryAsync(
             new GetOrderDetailsQuery(StoreId, id), HttpContext.RequestAborted);
 
         return result.IsSuccess
@@ -69,9 +64,8 @@ public class OrderController : BaseController
     }
 
     [HttpGet]
-    public async Task<IActionResult> Invoice(Guid id)
-    {
-        var result = await _mediator.SendAsync(
+    public async Task<IActionResult> Invoice(Guid id) {
+        var result = await _mediator.QueryAsync(
             new GetOrderDetailsQuery(StoreId, id), HttpContext.RequestAborted);
 
         return result.IsSuccess
@@ -80,10 +74,9 @@ public class OrderController : BaseController
     }
 
     [HttpPost]
-    public async Task<IActionResult> Cancel(Guid id)
-    {
+    public async Task<IActionResult> Cancel(Guid id) {
         var result = await _mediator.SendAsync(
-            new ChangeOrderStatusCommand(id, StoreId, "cancelled"),
+            new ChangeOrderStatusCommand(id, StoreId, "cancelled", UserId),
             HttpContext.RequestAborted);
 
         if (result.IsFailure)
@@ -95,10 +88,9 @@ public class OrderController : BaseController
     }
 
     [HttpPost]
-    public async Task<IActionResult> ChangeStatus(Guid id, string status)
-    {
+    public async Task<IActionResult> ChangeStatus(Guid id, string status) {
         var result = await _mediator.SendAsync(
-            new ChangeOrderStatusCommand(id, StoreId, status),
+            new ChangeOrderStatusCommand(id, StoreId, status, UserId),
             HttpContext.RequestAborted);
 
         if (result.IsFailure)
@@ -110,21 +102,18 @@ public class OrderController : BaseController
     }
 
     [HttpGet]
-    public async Task<IActionResult> Create()
-    {
+    public async Task<IActionResult> Create() {
         var model = new OrderFormViewModel { IdempotencyKey = Guid.NewGuid() };
         return View(await PopulateOrderFormAsync(model));
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create(OrderFormViewModel model)
-    {
+    public async Task<IActionResult> Create(OrderFormViewModel model) {
         if (!model.Items.Any(i => i.ProductId != Guid.Empty))
             ModelState.AddModelError("", "Please add at least one product to the order.");
 
-        if (ModelState.IsValid)
-        {
-            var salesperson = await _mediator.SendAsync(
+        if (ModelState.IsValid) {
+            var salesperson = await _mediator.QueryAsync(
                 new GetSalespersonNameQuery(UserId!),
                 HttpContext.RequestAborted);
 
@@ -145,7 +134,8 @@ public class OrderController : BaseController
                     : new NewCustomerInput(
                         model.NewCustomerName!,
                         model.NewCustomerPhone,
-                        model.NewCustomerAddress));
+                        model.NewCustomerAddress),
+                UserId);
 
             var result = await _mediator.SendAsync(command, HttpContext.RequestAborted);
             if (result.IsSuccess)
@@ -158,18 +148,14 @@ public class OrderController : BaseController
     }
 
     /// <summary>The POS screen is a client-side app; products and customers are embedded as JSON.</summary>
-    private async Task<OrderFormViewModel> PopulateOrderFormAsync(OrderFormViewModel model)
-    {
-        var result = await _mediator.SendAsync(
+    private async Task<OrderFormViewModel> PopulateOrderFormAsync(OrderFormViewModel model) {
+        var result = await _mediator.QueryAsync(
             new GetOrderFormDataQuery(StoreId), HttpContext.RequestAborted);
 
-        if (result.IsSuccess)
-        {
+        if (result.IsSuccess) {
             model.ProductsJson = JsonSerializer.Serialize(result.Value.Products, JsonOptions);
             model.CustomersJson = JsonSerializer.Serialize(result.Value.Customers, JsonOptions);
-        }
-        else
-        {
+        } else {
             model.ProductsJson = "[]";
             model.CustomersJson = "[]";
         }

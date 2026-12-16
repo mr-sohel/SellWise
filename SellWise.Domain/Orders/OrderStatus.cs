@@ -3,8 +3,7 @@ namespace SellWise.Domain.Orders;
 /// <summary>
 /// Order statuses and the transitions allowed between them (a small state machine).
 /// </summary>
-public static class OrderStatus
-{
+public static class OrderStatus {
     public const string Pending = "pending";
     public const string Processing = "processing";
     public const string Delivered = "delivered";
@@ -12,14 +11,13 @@ public static class OrderStatus
     public const string Cancelled = "cancelled";
     public const string Returned = "returned";
 
-    private static readonly Dictionary<string, string[]> Transitions = new()
-    {
-        [Pending] = new[] { Processing, Delivered, Completed, Cancelled },
-        [Processing] = new[] { Delivered, Completed, Cancelled },
-        [Delivered] = new[] { Completed, Returned },
-        [Completed] = new[] { Returned },
-        [Cancelled] = new[] { Pending },   // re-open a cancelled order (takes the stock again)
-        [Returned] = Array.Empty<string>()
+    private static readonly Dictionary<string, string[]> Transitions = new() {
+        [Pending] = [Processing, Delivered, Completed, Cancelled],
+        [Processing] = [Delivered, Completed, Cancelled],
+        [Delivered] = [Completed, Returned],
+        [Completed] = [Returned],
+        [Cancelled] = [Pending],   // re-open a cancelled order (takes the stock again)
+        [Returned] = []
     };
 
     public static IReadOnlyList<string> NextStatuses(string current) =>
@@ -29,6 +27,4 @@ public static class OrderStatus
 
     /// <summary>Cancelled and returned orders don't count towards revenue, stock or customer totals.</summary>
     public static bool CountsAsSale(string status) => status != Cancelled && status != Returned;
-
-    public static bool IsKnown(string status) => Transitions.ContainsKey(status);
 }

@@ -41,7 +41,7 @@
                                 var initials = parts.Length == 0 ? "?"
                                     : (parts.Length > 1 ? parts[0][..1] + parts[1][..1]
                                     : parts[0].Length > 1 ? parts[0][..2] : parts[0]).ToUpperInvariant();
-                                var memberIsOwner = member.Role == SellWise.Web.Authorization.StoreRoles.Owner;
+                                var memberIsOwner = member.Role == SellWise.Domain.Security.StoreRoles.Owner;
                                 <tr>
                                     <td>
                                         <div class="d-flex align-items-center gap-3 min-w-0">

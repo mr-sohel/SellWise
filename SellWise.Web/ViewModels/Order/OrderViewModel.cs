@@ -3,8 +3,7 @@ using System.Collections.Generic;
 
 namespace SellWise.Web.ViewModels.Order;
 
-public class OrderViewModel
-{
+public class OrderViewModel {
     public Guid Id { get; set; }
     public string OrderNumber { get; set; } = string.Empty;
     public string? CustomerName { get; set; }
@@ -16,8 +15,7 @@ public class OrderViewModel
     public string? SalespersonName { get; set; }
 }
 
-public class OrderDetailsViewModel
-{
+public class OrderDetailsViewModel {
     public Guid Id { get; set; }
     public string OrderNumber { get; set; } = string.Empty;
     public string? Status { get; set; }
@@ -40,8 +38,7 @@ public class OrderDetailsViewModel
     public List<OrderDetailItemViewModel> Items { get; set; } = new();
 }
 
-public class OrderDetailItemViewModel
-{
+public class OrderDetailItemViewModel {
     public string ProductName { get; set; } = string.Empty;
     public int Quantity { get; set; }
     public decimal UnitPrice { get; set; }

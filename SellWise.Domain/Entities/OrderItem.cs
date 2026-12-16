@@ -1,7 +1,8 @@
+using SellWise.Domain.Contracts;
+
 namespace SellWise.Domain.Entities;
 
-public class OrderItem
-{
+public class OrderItem : IAggregateRoot<Guid> {
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public Guid OrderId { get; set; }

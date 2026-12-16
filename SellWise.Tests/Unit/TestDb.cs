@@ -1,7 +1,9 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using SellWise.Application.Contracts;
 using SellWise.Domain.Entities;
-using SellWise.Infrastructure.Persistence;
+using SellWise.Infrastructure.Data;
+using SellWise.Infrastructure.Data.Repositories;
 
 namespace SellWise.Tests.Unit;
 
@@ -9,12 +11,10 @@ namespace SellWise.Tests.Unit;
 /// A throwaway in-memory SQLite database. Unlike the EF in-memory provider, SQLite supports
 /// real transactions and ExecuteUpdate, which the order logic relies on.
 /// </summary>
-public sealed class TestDb : IDisposable
-{
+public sealed class TestDb : IDisposable {
     private readonly SqliteConnection _connection;
 
-    public TestDb()
-    {
+    public TestDb() {
         _connection = new SqliteConnection("DataSource=:memory:");
         _connection.Open();
         using var db = CreateContext();
@@ -24,8 +24,20 @@ public sealed class TestDb : IDisposable
     public AppDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).Options);
 
-    public Store AddStore(string name = "Test Store")
-    {
+    /// <summary>Builds the application unit of work with all aggregate repositories over one context.</summary>
+    public IApplicationUnitOfWork CreateUnitOfWork() {
+        var context = CreateContext();
+        return new ApplicationUnitOfWork(
+            context,
+            new ProductRepository(context),
+            new OrderRepository(context),
+            new CustomerRepository(context),
+            new AlertRepository(context),
+            new StoreRepository(context),
+            new StockMovementRepository(context));
+    }
+
+    public Store AddStore(string name = "Test Store") {
         using var db = CreateContext();
         var store = new Store { Name = name };
         db.Stores.Add(store);
@@ -33,8 +45,7 @@ public sealed class TestDb : IDisposable
         return store;
     }
 
-    public Product AddProduct(Guid storeId, int stock, decimal price = 100m, string name = "Widget")
-    {
+    public Product AddProduct(Guid storeId, int stock, decimal price = 100m, string name = "Widget") {
         using var db = CreateContext();
         var product = new Product { StoreId = storeId, Name = name, SellingPrice = price, CostPrice = price / 2, StockQuantity = stock };
         db.Products.Add(product);
@@ -42,8 +53,7 @@ public sealed class TestDb : IDisposable
         return product;
     }
 
-    public Customer AddCustomer(Guid storeId, string name = "Rahim")
-    {
+    public Customer AddCustomer(Guid storeId, string name = "Rahim") {
         using var db = CreateContext();
         var customer = new Customer { StoreId = storeId, Name = name };
         db.Customers.Add(customer);
@@ -51,8 +61,7 @@ public sealed class TestDb : IDisposable
         return customer;
     }
 
-    public int StockOf(Guid productId)
-    {
+    public int StockOf(Guid productId) {
         using var db = CreateContext();
         return db.Products.Single(p => p.Id == productId).StockQuantity;
     }

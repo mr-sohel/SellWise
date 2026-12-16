@@ -3,14 +3,12 @@ using System.Net;
 namespace SellWise.Tests.Integration;
 
 [Collection(WebAppCollection.Name)]
-public class AuthorizationTests
-{
+public class AuthorizationTests {
     private readonly SellWiseAppFactory _app;
 
     public AuthorizationTests(SellWiseAppFactory app) => _app = app;
 
-    private async Task<HttpClient> LoggedInAsync(string email)
-    {
+    private async Task<HttpClient> LoggedInAsync(string email) {
         var client = _app.CreateBrowser();
         await client.LoginAsync(email);
         return client;
@@ -20,8 +18,7 @@ public class AuthorizationTests
     [InlineData("/Order")]
     [InlineData("/Dashboard")]
     [InlineData("/Product")]
-    public async Task AnonymousUsers_AreSentToLogin(string url)
-    {
+    public async Task AnonymousUsers_AreSentToLogin(string url) {
         var response = await _app.CreateBrowser().GetAsync(url);
 
         Assert.StartsWith("/Auth/Login", response.RedirectPath());
@@ -33,8 +30,7 @@ public class AuthorizationTests
     [InlineData("/Alert")]
     [InlineData("/Settings/Staff")]
     [InlineData("/Product/Create")]
-    public async Task Staff_CannotOpenOwnerPages(string url)
-    {
+    public async Task Staff_CannotOpenOwnerPages(string url) {
         var staff = await LoggedInAsync(SellWiseAppFactory.StaffA);
 
         var response = await staff.GetAsync(url);
@@ -47,8 +43,7 @@ public class AuthorizationTests
     [InlineData("/Order/Create")]
     [InlineData("/Customer")]
     [InlineData("/Product")]
-    public async Task Staff_CanUseFrontOfHousePages(string url)
-    {
+    public async Task Staff_CanUseFrontOfHousePages(string url) {
         var staff = await LoggedInAsync(SellWiseAppFactory.StaffA);
 
         var response = await staff.GetAsync(url);
@@ -57,15 +52,12 @@ public class AuthorizationTests
     }
 
     [Fact]
-    public async Task Staff_RestockByAjax_IsForbidden()
-    {
+    public async Task Staff_RestockByAjax_IsForbidden() {
         var staff = await LoggedInAsync(SellWiseAppFactory.StaffA);
         var token = await staff.GetTokenAsync("/Product");
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/Product/Restock")
-        {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/Product/Restock") {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> {
                 ["productId"] = _app.StoreAProductId.ToString(),
                 ["quantity"] = "5"
             })
@@ -80,8 +72,7 @@ public class AuthorizationTests
     }
 
     [Fact]
-    public async Task Owner_CanOpenOwnerPages()
-    {
+    public async Task Owner_CanOpenOwnerPages() {
         var owner = await LoggedInAsync(SellWiseAppFactory.OwnerA);
 
         var dashboard = await owner.GetAsync("/Dashboard");
@@ -91,8 +82,7 @@ public class AuthorizationTests
     }
 
     [Fact]
-    public async Task PostsWithoutAnAntiForgeryToken_AreRejected()
-    {
+    public async Task PostsWithoutAnAntiForgeryToken_AreRejected() {
         var owner = await LoggedInAsync(SellWiseAppFactory.OwnerA);
 
         var response = await owner.PostAsync("/Product/Delete/" + _app.StoreAProductId,

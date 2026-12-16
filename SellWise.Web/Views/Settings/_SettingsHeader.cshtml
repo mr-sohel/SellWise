@@ -2,7 +2,7 @@
 @{
     var action = (ViewContext.RouteData.Values["action"] as string) ?? "Index";
     var onTeam = string.Equals(action, "Staff", StringComparison.OrdinalIgnoreCase);
-    var isOwner = (ViewData["CurrentStoreRole"] as string) == SellWise.Web.Authorization.StoreRoles.Owner;
+    var isOwner = (ViewData["CurrentStoreRole"] as string) == SellWise.Domain.Security.StoreRoles.Owner;
 }
 
 <div class="page-header">

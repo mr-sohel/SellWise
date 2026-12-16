@@ -2,7 +2,7 @@
     // BaseController resolves the active store/role and loads layout data only for views.
     var activeStoreId = ViewData["ActiveStoreId"] as string ?? Context.Session.GetString("ActiveStoreId");
     var role = ViewData["CurrentStoreRole"] as string;
-    var isOwner = role == SellWise.Web.Authorization.StoreRoles.Owner;
+    var isOwner = role == SellWise.Domain.Security.StoreRoles.Owner;
 
     var userStores = ViewData["LayoutStores"] as IReadOnlyList<StoreOptionDto> ?? Array.Empty<StoreOptionDto>();
     var currentStore = userStores.FirstOrDefault(s => s.Id.ToString() == activeStoreId);

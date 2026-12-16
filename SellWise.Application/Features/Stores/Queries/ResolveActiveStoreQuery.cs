@@ -1,6 +1,6 @@
 using Cortex.Mediator.Queries;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 
 namespace SellWise.Application.Features.Stores.Queries;
 
@@ -12,18 +12,15 @@ public sealed record ResolveActiveStoreQuery(string UserId, Guid? PreferredStore
     : IQuery<Result<ActiveStoreDto?>>;
 
 public sealed class ResolveActiveStoreQueryHandler
-    : IQueryHandler<ResolveActiveStoreQuery, Result<ActiveStoreDto?>>
-{
-    private readonly IUnitOfWork _uow;
+    : IQueryHandler<ResolveActiveStoreQuery, Result<ActiveStoreDto?>> {
+    private readonly IApplicationUnitOfWork _uow;
 
-    public ResolveActiveStoreQueryHandler(IUnitOfWork uow) => _uow = uow;
+    public ResolveActiveStoreQueryHandler(IApplicationUnitOfWork uow) => _uow = uow;
 
-    public async Task<Result<ActiveStoreDto?>> HandleAsync(
+    public async Task<Result<ActiveStoreDto?>> Handle(
         ResolveActiveStoreQuery query,
-        CancellationToken cancellationToken)
-    {
-        if (query.PreferredStoreId.HasValue)
-        {
+        CancellationToken cancellationToken) {
+        if (query.PreferredStoreId.HasValue) {
             var preferred = await _uow.Stores.GetMembershipAsync(
                 query.UserId, query.PreferredStoreId.Value, cancellationToken);
 

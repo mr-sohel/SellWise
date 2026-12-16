@@ -40,8 +40,24 @@ public sealed record ProductDetailsData(
 
 public sealed record RestockResultDto(bool Success, int NewStock, string Message);
 
-public enum UpdateOutcome
-{
+public sealed record StockMovementDto(
+    Guid Id,
+    DateTime CreatedAt,
+    string Reason,
+    int Delta,
+    int BalanceAfter,
+    Guid? ReferenceId,
+    string? UserId);
+
+public sealed record ProductStockHistoryDto(
+    Guid ProductId,
+    string ProductName,
+    string Unit,
+    int CurrentStock,
+    int LedgerBalance,
+    IReadOnlyList<StockMovementDto> Movements);
+
+public enum UpdateOutcome {
     Updated,
     NotFound,
     Conflict

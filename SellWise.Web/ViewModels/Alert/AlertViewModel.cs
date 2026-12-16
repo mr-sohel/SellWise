@@ -2,8 +2,7 @@ using System;
 
 namespace SellWise.Web.ViewModels.Alert;
 
-public class AlertViewModel
-{
+public class AlertViewModel {
     public Guid Id { get; set; }
     public Guid ProductId { get; set; }
     public string? ProductName { get; set; }

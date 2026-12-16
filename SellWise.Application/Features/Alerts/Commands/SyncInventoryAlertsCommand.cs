@@ -1,7 +1,7 @@
 using Cortex.Mediator.Commands;
 using SellWise.Application.Common.Exceptions;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 using SellWise.Domain.Alerts;
 using SellWise.Domain.Entities;
 
@@ -13,16 +13,14 @@ namespace SellWise.Application.Features.Alerts.Commands;
 public sealed record SyncInventoryAlertsCommand(Guid StoreId) : ICommand<Result>;
 
 public sealed class SyncInventoryAlertsCommandHandler
-    : ICommandHandler<SyncInventoryAlertsCommand, Result>
-{
-    private readonly IUnitOfWork _uow;
+    : ICommandHandler<SyncInventoryAlertsCommand, Result> {
+    private readonly IApplicationUnitOfWork _uow;
 
-    public SyncInventoryAlertsCommandHandler(IUnitOfWork uow) => _uow = uow;
+    public SyncInventoryAlertsCommandHandler(IApplicationUnitOfWork uow) => _uow = uow;
 
-    public async Task<Result> HandleAsync(
+    public async Task<Result> Handle(
         SyncInventoryAlertsCommand command,
-        CancellationToken cancellationToken)
-    {
+        CancellationToken cancellationToken) {
         // 1. Remove alerts for healthy/inactive products and legacy resolved alerts.
         var healthyOrInactiveProductIds = await _uow.Products.GetHealthyOrInactiveProductIdsAsync(
             command.StoreId, cancellationToken);
@@ -43,17 +41,14 @@ public sealed class SyncInventoryAlertsCommandHandler
 
         var existingByProduct = existingAlerts.ToDictionary(a => a.ProductId);
 
-        foreach (var product in lowStockProducts)
-        {
+        foreach (var product in lowStockProducts) {
             var expectedMessage = product.StockQuantity == 0
                 ? $"Out of stock. Currently at zero units — threshold is {product.LowStockThreshold}."
                 : $"Only {product.StockQuantity} unit{(product.StockQuantity == 1 ? "" : "s")} left — threshold is {product.LowStockThreshold}.";
             var expectedSeverity = product.StockQuantity == 0 ? "Critical" : "Warning";
 
-            if (existingByProduct.TryGetValue(product.Id, out var existing))
-            {
-                if (existing.Message != expectedMessage || existing.Severity != expectedSeverity)
-                {
+            if (existingByProduct.TryGetValue(product.Id, out var existing)) {
+                if (existing.Message != expectedMessage || existing.Severity != expectedSeverity) {
                     existing.Message = expectedMessage;
                     existing.Severity = expectedSeverity;
                     hasChanges = true;
@@ -61,8 +56,7 @@ public sealed class SyncInventoryAlertsCommandHandler
                 continue;
             }
 
-            _uow.Alerts.Add(new InventoryAlert
-            {
+            _uow.Alerts.Add(new InventoryAlert {
                 StoreId = command.StoreId,
                 ProductId = product.Id,
                 Type = AlertTypes.LowStock,
@@ -77,12 +71,9 @@ public sealed class SyncInventoryAlertsCommandHandler
         if (!hasChanges)
             return Result.Success();
 
-        try
-        {
-            await _uow.SaveChangesAsync(cancellationToken);
-        }
-        catch (PersistenceException)
-        {
+        try {
+            await _uow.SaveAsync(cancellationToken);
+        } catch (PersistenceException) {
             // Two scans ran at once (e.g. two tabs) and the other inserted the same alert;
             // the unique index (StoreId, ProductId, Type) rejected the duplicate.
             _uow.ClearChanges();

@@ -3,9 +3,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using SellWise.Domain.Entities;
+using SellWise.Domain.Security;
+using SellWise.Infrastructure.Data;
 using SellWise.Infrastructure.Identity;
-using SellWise.Infrastructure.Persistence;
-using SellWise.Web.Authorization;
 using Testcontainers.MsSql;
 
 namespace SellWise.Tests.Integration;
@@ -13,16 +13,13 @@ namespace SellWise.Tests.Integration;
 /// <summary>
 /// Runs the real web app in memory against a throwaway SQL Server container (requires Docker).
 /// </summary>
-public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
-{
+public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncLifetime {
     public const string Password = "Passw0rd!";
     public const string OwnerA = "owner-a@test.com";
     public const string OwnerB = "owner-b@test.com";
     public const string StaffA = "staff-a@test.com";
 
-    private readonly MsSqlContainer _sql = new MsSqlBuilder()
-        .WithImage("mcr.microsoft.com/mssql/server:2022-latest")
-        .Build();
+    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
 
     public Guid StoreAProductId { get; private set; }
     public Guid StoreBProductId { get; private set; }
@@ -31,8 +28,7 @@ public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncL
     public Guid StoreBId { get; private set; }
     public Guid StoreAId { get; private set; }
 
-    protected override void ConfigureWebHost(IWebHostBuilder builder)
-    {
+    protected override void ConfigureWebHost(IWebHostBuilder builder) {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:DefaultConnection", _sql.GetConnectionString() + ";Database=SellWiseTests");
         builder.UseSetting("DemoData:Enabled", "false");
@@ -44,8 +40,7 @@ public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("RateLimiting:ExpensivePerMinute", "100000");
     }
 
-    public async Task InitializeAsync()
-    {
+    public async Task InitializeAsync() {
         await _sql.StartAsync();
 
         // Resolving Services starts the app, which runs migrations against the container.
@@ -66,8 +61,7 @@ public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncL
         var productA = new Product { StoreId = storeA.Id, Name = "A-Product", SellingPrice = 100, CostPrice = 50, StockQuantity = 10 };
         var productB = new Product { StoreId = storeB.Id, Name = "B-Secret-Product", SellingPrice = 100, CostPrice = 50, StockQuantity = 10 };
         var customerB = new Customer { StoreId = storeB.Id, Name = "B-Secret-Customer" };
-        var orderB = new Order
-        {
+        var orderB = new Order {
             StoreId = storeB.Id,
             Customer = customerB,
             OrderNumber = "ORD-B-SECRET",
@@ -85,8 +79,7 @@ public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncL
         StoreBOrderId = orderB.Id;
     }
 
-    async Task IAsyncLifetime.DisposeAsync()
-    {
+    async Task IAsyncLifetime.DisposeAsync() {
         await base.DisposeAsync();
         await _sql.DisposeAsync();
     }
@@ -96,22 +89,19 @@ public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncL
         CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = true });
 
     /// <summary>Adds rows to the test database (each test seeds its own data so tests stay independent).</summary>
-    public async Task SeedAsync(params object[] entities)
-    {
+    public async Task SeedAsync(params object[] entities) {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.AddRange(entities);
         await db.SaveChangesAsync();
     }
 
-    public T Query<T>(Func<AppDbContext, T> query)
-    {
+    public T Query<T>(Func<AppDbContext, T> query) {
         using var scope = Services.CreateScope();
         return query(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
-    private static async Task AddMemberAsync(AppDbContext db, UserManager<ApplicationUser> users, string email, Store store, string role)
-    {
+    private static async Task AddMemberAsync(AppDbContext db, UserManager<ApplicationUser> users, string email, Store store, string role) {
         var user = new ApplicationUser { UserName = email, Email = email, OwnerName = email };
         var result = await users.CreateAsync(user, Password);
         if (!result.Succeeded)
@@ -123,7 +113,6 @@ public sealed class SellWiseAppFactory : WebApplicationFactory<Program>, IAsyncL
 }
 
 [CollectionDefinition(Name)]
-public class WebAppCollection : ICollectionFixture<SellWiseAppFactory>
-{
+public class WebAppCollection : ICollectionFixture<SellWiseAppFactory> {
     public const string Name = "Web app";
 }

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Cortex.Mediator;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,29 +6,27 @@ using SellWise.Application.Common.Models;
 using SellWise.Application.Features.Auth.Commands;
 using SellWise.Application.Features.Auth.Queries;
 using SellWise.Application.Features.Stores;
-using SellWise.Web.Authorization;
-using SellWise.Web.Infrastructure;
+using SellWise.Domain.Security;
+using SellWise.Web.RateLimiting;
 using SellWise.Web.ViewModels.Auth;
+using System.Security.Claims;
 
 namespace SellWise.Web.Controllers;
 
 [AutoValidateAntiforgeryToken]
-public class AuthController : Controller
-{
+public class AuthController : Controller {
     private readonly IMediator _mediator;
 
     public AuthController(IMediator mediator) => _mediator = mediator;
 
     [HttpGet]
-    public async Task<IActionResult> Login()
-    {
+    public async Task<IActionResult> Login() {
         var redirect = await RedirectIfAuthenticatedAsync();
         return redirect ?? View();
     }
 
-    [HttpPost, EnableRateLimiting(RateLimiting.AuthPolicy)]
-    public async Task<IActionResult> Login(LoginViewModel model)
-    {
+    [HttpPost, EnableRateLimiting(RateLimitPolicies.AuthPolicy)]
+    public async Task<IActionResult> Login(LoginViewModel model) {
         if (!ModelState.IsValid)
             return View(model);
 
@@ -37,14 +34,12 @@ public class AuthController : Controller
             new LoginCommand(model.Email!, model.Password!),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             return View(model);
         }
 
-        if (result.Value is { } session)
-        {
+        if (result.Value is { } session) {
             SetActiveStore(session.StoreId);
             return RedirectToHome(session.Role);
         }
@@ -53,16 +48,14 @@ public class AuthController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Signup()
-    {
+    public async Task<IActionResult> Signup() {
         var redirect = await RedirectIfAuthenticatedAsync();
         return redirect ?? View();
     }
 
     /// <summary>Creates a user and their first store in one transaction; the user becomes its owner.</summary>
-    [HttpPost, EnableRateLimiting(RateLimiting.AuthPolicy)]
-    public async Task<IActionResult> Signup(SignupViewModel model)
-    {
+    [HttpPost, EnableRateLimiting(RateLimitPolicies.AuthPolicy)]
+    public async Task<IActionResult> Signup(SignupViewModel model) {
         if (!ModelState.IsValid)
             return View(model);
 
@@ -74,8 +67,7 @@ public class AuthController : Controller
                 model.OwnerName!),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             return View(model);
         }
@@ -85,8 +77,7 @@ public class AuthController : Controller
     }
 
     [HttpPost]
-    public async Task<IActionResult> Logout()
-    {
+    public async Task<IActionResult> Logout() {
         await _mediator.SendAsync(new LogoutCommand(), HttpContext.RequestAborted);
         HttpContext.Session.Clear();
         return RedirectToAction(nameof(Login));
@@ -94,14 +85,12 @@ public class AuthController : Controller
 
     /// <summary>Only users who already own a store may create additional stores.</summary>
     [HttpPost, Authorize]
-    public async Task<IActionResult> CreateStore(CreateStoreViewModel model, string returnUrl = "/")
-    {
+    public async Task<IActionResult> CreateStore(CreateStoreViewModel model, string returnUrl = "/") {
         var userId = CurrentUserId();
         if (userId == null)
             return RedirectToAction(nameof(Login));
 
-        if (!ModelState.IsValid)
-        {
+        if (!ModelState.IsValid) {
             TempData["ErrorMessage"] = "Store name is required.";
             return RedirectToAction("Index", "Dashboard");
         }
@@ -110,8 +99,7 @@ public class AuthController : Controller
             new CreateStoreCommand(userId, model.StoreName!),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
             return result.Errors.Any(error => error.Code == "Auth.NotOwner")
                 ? RedirectToAction("Index", "Order")
@@ -123,8 +111,7 @@ public class AuthController : Controller
     }
 
     [HttpPost, Authorize]
-    public async Task<IActionResult> SwitchStore(Guid storeId, string returnUrl = "/")
-    {
+    public async Task<IActionResult> SwitchStore(Guid storeId, string returnUrl = "/") {
         var userId = CurrentUserId();
         if (userId == null)
             return RedirectToAction(nameof(Login));
@@ -145,8 +132,7 @@ public class AuthController : Controller
         return LocalRedirect(returnUrl);
     }
 
-    private async Task<IActionResult?> RedirectIfAuthenticatedAsync()
-    {
+    private async Task<IActionResult?> RedirectIfAuthenticatedAsync() {
         if (User.Identity?.IsAuthenticated != true)
             return null;
 
@@ -154,12 +140,11 @@ public class AuthController : Controller
         if (userId == null)
             return null;
 
-        var result = await _mediator.SendAsync(
+        var result = await _mediator.QueryAsync(
             new RedirectIfAuthenticatedQuery(userId),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess || result.Value == null)
-        {
+        if (!result.IsSuccess || result.Value == null) {
             await _mediator.SendAsync(new LogoutCommand(), HttpContext.RequestAborted);
             return null;
         }
@@ -179,14 +164,12 @@ public class AuthController : Controller
             ? RedirectToAction("Index", "Dashboard")
             : RedirectToAction("Index", "Order");
 
-    private void AddErrors(Result result)
-    {
+    private void AddErrors(Result result) {
         foreach (var error in result.Errors)
             ModelState.AddModelError(error.PropertyName ?? string.Empty, error.Message);
     }
 
-    private void AddErrors<T>(Result<T> result)
-    {
+    private void AddErrors<T>(Result<T> result) {
         foreach (var error in result.Errors)
             ModelState.AddModelError(error.PropertyName ?? string.Empty, error.Message);
     }

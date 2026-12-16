@@ -2,8 +2,7 @@ using SellWise.Domain.Orders;
 
 namespace SellWise.Tests.Unit;
 
-public class OrderStatusTests
-{
+public class OrderStatusTests {
     [Theory]
     [InlineData("pending", "processing", true)]
     [InlineData("pending", "cancelled", true)]
@@ -16,14 +15,12 @@ public class OrderStatusTests
     [InlineData("returned", "completed", false)]
     [InlineData("pending", "returned", false)]
     [InlineData("pending", "unknown", false)]
-    public void CanChange_FollowsTheStateMachine(string from, string to, bool allowed)
-    {
+    public void CanChange_FollowsTheStateMachine(string from, string to, bool allowed) {
         Assert.Equal(allowed, OrderStatus.CanChange(from, to));
     }
 
     [Fact]
-    public void ReturnedIsFinal()
-    {
+    public void ReturnedIsFinal() {
         Assert.Empty(OrderStatus.NextStatuses(OrderStatus.Returned));
     }
 }

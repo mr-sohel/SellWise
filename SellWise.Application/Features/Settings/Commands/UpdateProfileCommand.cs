@@ -1,6 +1,6 @@
 using Cortex.Mediator.Commands;
-using SellWise.Application.Common.Interfaces;
 using SellWise.Application.Common.Models;
+using SellWise.Application.Contracts;
 
 namespace SellWise.Application.Features.Settings.Commands;
 
@@ -11,23 +11,19 @@ public sealed record UpdateProfileCommand(
     string? StoreName,
     string? OwnerName) : ICommand<Result>;
 
-public sealed class UpdateProfileCommandHandler : ICommandHandler<UpdateProfileCommand, Result>
-{
+public sealed class UpdateProfileCommandHandler : ICommandHandler<UpdateProfileCommand, Result> {
     private readonly IIdentityService _identity;
-    private readonly IUnitOfWork _uow;
+    private readonly IApplicationUnitOfWork _uow;
 
-    public UpdateProfileCommandHandler(IIdentityService identity, IUnitOfWork uow)
-    {
+    public UpdateProfileCommandHandler(IIdentityService identity, IApplicationUnitOfWork uow) {
         _identity = identity;
         _uow = uow;
     }
 
-    public async Task<Result> HandleAsync(
+    public async Task<Result> Handle(
         UpdateProfileCommand command,
-        CancellationToken cancellationToken)
-    {
-        if (command.IsOwner && !string.IsNullOrWhiteSpace(command.StoreName))
-        {
+        CancellationToken cancellationToken) {
+        if (command.IsOwner && !string.IsNullOrWhiteSpace(command.StoreName)) {
             await _uow.Stores.UpdateNameAsync(
                 command.StoreId, command.StoreName.Trim(), cancellationToken);
         }

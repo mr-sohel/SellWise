@@ -2,7 +2,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY Directory.Build.props ./
+COPY Directory.Build.props Directory.Packages.props global.json ./
 COPY SellWise.Domain/SellWise.Domain.csproj SellWise.Domain/
 COPY SellWise.Application/SellWise.Application.csproj SellWise.Application/
 COPY SellWise.Infrastructure/SellWise.Infrastructure.csproj SellWise.Infrastructure/

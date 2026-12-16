@@ -1,22 +1,21 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using SellWise.Application.Common.Interfaces;
+using SellWise.Application.Contracts;
 using SellWise.Application.Features.Settings;
+using SellWise.Infrastructure.Data;
 
 namespace SellWise.Infrastructure.Identity;
 
 /// <summary>ASP.NET Core Identity behind the Application-layer boundary.</summary>
-public sealed class IdentityService : IIdentityService
-{
+public sealed class IdentityService : IIdentityService {
     private readonly UserManager<ApplicationUser> _users;
     private readonly SignInManager<ApplicationUser> _signIn;
-    private readonly Persistence.AppDbContext _db;
+    private readonly AppDbContext _db;
 
     public IdentityService(
         UserManager<ApplicationUser> users,
         SignInManager<ApplicationUser> signIn,
-        Persistence.AppDbContext db)
-    {
+        AppDbContext db) {
         _users = users;
         _signIn = signIn;
         _db = db;
@@ -26,8 +25,7 @@ public sealed class IdentityService : IIdentityService
         string email,
         string password,
         bool persistent,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         var result = await _signIn.PasswordSignInAsync(
             email,
             password,
@@ -43,8 +41,7 @@ public sealed class IdentityService : IIdentityService
     public async Task SignInAsync(
         string userId,
         bool persistent,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         var user = await _users.FindByIdAsync(userId);
         if (user != null)
             await _signIn.SignInAsync(user, isPersistent: persistent);
@@ -57,10 +54,8 @@ public sealed class IdentityService : IIdentityService
         string email,
         string password,
         string? displayName,
-        CancellationToken cancellationToken = default)
-    {
-        var user = new ApplicationUser
-        {
+        CancellationToken cancellationToken = default) {
+        var user = new ApplicationUser {
             UserName = email,
             Email = email,
             OwnerName = displayName
@@ -72,24 +67,21 @@ public sealed class IdentityService : IIdentityService
 
     public async Task<UserInfoDto?> FindByEmailAsync(
         string email,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         var user = await _users.FindByEmailAsync(email);
         return user == null ? null : ToDto(user);
     }
 
     public async Task<UserInfoDto?> GetUserAsync(
         string userId,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         var user = await _users.FindByIdAsync(userId);
         return user == null ? null : ToDto(user);
     }
 
     public async Task<string?> GetDisplayNameAsync(
         string userId,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         var user = await _users.FindByIdAsync(userId);
         if (user == null)
             return null;
@@ -101,8 +93,7 @@ public sealed class IdentityService : IIdentityService
         string userId,
         string currentPassword,
         string newPassword,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         var user = await _users.FindByIdAsync(userId);
         if (user == null)
             return IdentityResultDto.Fail(new[] { "User not found." });
@@ -118,8 +109,7 @@ public sealed class IdentityService : IIdentityService
     public async Task<IdentityResultDto> UpdateDisplayNameAsync(
         string userId,
         string displayName,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         var user = await _users.FindByIdAsync(userId);
         if (user == null)
             return IdentityResultDto.Fail(new[] { "User not found." });
@@ -128,19 +118,9 @@ public sealed class IdentityService : IIdentityService
         return ToDto(await _users.UpdateAsync(user));
     }
 
-    public async Task RefreshSignInAsync(
-        string userId,
-        CancellationToken cancellationToken = default)
-    {
-        var user = await _users.FindByIdAsync(userId);
-        if (user != null)
-            await _signIn.RefreshSignInAsync(user);
-    }
-
     public async Task<IReadOnlyList<StaffMemberDto>> GetStaffAsync(
         Guid storeId,
-        CancellationToken cancellationToken = default)
-    {
+        CancellationToken cancellationToken = default) {
         return await (
                 from membership in _db.StoreMembers.AsNoTracking()
                 join user in _db.Users on membership.UserId equals user.Id

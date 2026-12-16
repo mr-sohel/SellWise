@@ -3,8 +3,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SellWise.Web.ViewModels.Customer;
 
-public class CustomerEditViewModel
-{
+public class CustomerEditViewModel {
     public Guid Id { get; set; }
 
     [Required(ErrorMessage = "Customer name is required.")]

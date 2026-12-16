@@ -9,8 +9,7 @@ public sealed record StaffMemberDto(
     string Role,
     DateTime JoinedAt);
 
-public sealed record IdentityResultDto(bool Succeeded, IReadOnlyList<string> Errors)
-{
+public sealed record IdentityResultDto(bool Succeeded, IReadOnlyList<string> Errors) {
     public static IdentityResultDto Ok() => new(true, Array.Empty<string>());
 
     public static IdentityResultDto Fail(IEnumerable<string> errors) => new(false, errors.ToArray());
@@ -18,8 +17,7 @@ public sealed record IdentityResultDto(bool Succeeded, IReadOnlyList<string> Err
 
 public sealed record UserInfoDto(string Id, string Email, string? DisplayName);
 
-public enum SignInOutcome
-{
+public enum SignInOutcome {
     Success,
     InvalidCredentials,
     LockedOut

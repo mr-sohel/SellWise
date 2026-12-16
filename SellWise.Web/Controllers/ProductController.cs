@@ -9,23 +9,20 @@ using SellWise.Web.ViewModels.Product;
 
 namespace SellWise.Web.Controllers;
 
-public class ProductController : BaseController
-{
+public class ProductController : BaseController {
     private const int PageSize = 20;
     private readonly IMediator _mediator;
 
     public ProductController(IMediator mediator) : base(mediator) => _mediator = mediator;
 
-    public async Task<IActionResult> Index(string search, int page = 1)
-    {
+    public async Task<IActionResult> Index(string search, int page = 1) {
         page = Math.Max(1, page);
 
-        var result = await _mediator.SendAsync(
+        var result = await _mediator.QueryAsync(
             new GetProductsQuery(StoreId, search, page, PageSize),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             TempData["ErrorMessage"] = result.Errors.FirstOrDefault()?.Message;
         }
@@ -47,13 +44,12 @@ public class ProductController : BaseController
     public IActionResult Create() => View(new ProductFormViewModel());
 
     [HttpPost, OwnerOnly]
-    public async Task<IActionResult> Create(ProductFormViewModel model)
-    {
+    public async Task<IActionResult> Create(ProductFormViewModel model) {
         if (!ModelState.IsValid)
             return View(model);
 
         var result = await _mediator.SendAsync(
-            new CreateProductCommand(StoreId, ToDetails(model), model.StockQuantity),
+            new CreateProductCommand(StoreId, ToDetails(model), model.StockQuantity, UserId),
             HttpContext.RequestAborted);
 
         if (result.IsSuccess)
@@ -64,9 +60,8 @@ public class ProductController : BaseController
     }
 
     [HttpGet, OwnerOnly]
-    public async Task<IActionResult> Edit(Guid id)
-    {
-        var result = await _mediator.SendAsync(
+    public async Task<IActionResult> Edit(Guid id) {
+        var result = await _mediator.QueryAsync(
             new GetProductForEditQuery(StoreId, id), HttpContext.RequestAborted);
 
         return result.IsSuccess
@@ -75,8 +70,7 @@ public class ProductController : BaseController
     }
 
     [HttpPost, OwnerOnly]
-    public async Task<IActionResult> Edit(Guid id, ProductFormViewModel model)
-    {
+    public async Task<IActionResult> Edit(Guid id, ProductFormViewModel model) {
         if (id != model.Id)
             return BadRequest();
 
@@ -87,23 +81,30 @@ public class ProductController : BaseController
             new UpdateProductCommand(StoreId, id, model.Version, ToDetails(model)),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             AddErrors(result);
             return View(model);
         }
 
-        return result.Value switch
-        {
+        return result.Value switch {
             UpdateOutcome.NotFound => NotFound(),
             UpdateOutcome.Conflict => ConflictView(model),
             _ => RedirectToAction(nameof(Index))
         };
     }
 
+    [HttpGet]
+    public async Task<IActionResult> StockHistory(Guid id) {
+        var result = await _mediator.QueryAsync(
+            new GetProductStockHistoryQuery(StoreId, id), HttpContext.RequestAborted);
+
+        return result.IsSuccess
+            ? View(result.Value.ToStockHistoryViewModel())
+            : NotFound();
+    }
+
     [HttpPost, OwnerOnly]
-    public async Task<IActionResult> Delete(Guid id)
-    {
+    public async Task<IActionResult> Delete(Guid id) {
         await _mediator.SendAsync(
             new DeleteProductCommand(StoreId, id), HttpContext.RequestAborted);
 
@@ -111,20 +112,17 @@ public class ProductController : BaseController
     }
 
     [HttpPost, OwnerOnly]
-    public async Task<IActionResult> Restock(Guid productId, int quantity)
-    {
+    public async Task<IActionResult> Restock(Guid productId, int quantity) {
         var result = await _mediator.SendAsync(
-            new RestockProductCommand(StoreId, productId, quantity),
+            new RestockProductCommand(StoreId, productId, quantity, UserId),
             HttpContext.RequestAborted);
 
-        if (!result.IsSuccess)
-        {
+        if (!result.IsSuccess) {
             var message = result.Errors.FirstOrDefault()?.Message ?? "Restock failed.";
             return BadRequest(new { success = false, message });
         }
 
-        return Json(new
-        {
+        return Json(new {
             success = true,
             productId,
             newStock = result.Value.NewStock,
@@ -132,8 +130,7 @@ public class ProductController : BaseController
         });
     }
 
-    private IActionResult ConflictView(ProductFormViewModel model)
-    {
+    private IActionResult ConflictView(ProductFormViewModel model) {
         ModelState.AddModelError(string.Empty,
             "Someone else saved this product while you were editing. Reload the page to see their changes, then edit again.");
         return View(model);
